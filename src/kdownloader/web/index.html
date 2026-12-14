@@ -84,6 +84,29 @@ select{appearance:none;-webkit-appearance:none;border:0;border-radius:980px;back
 .switch{appearance:none;-webkit-appearance:none;width:42px;height:25px;border-radius:25px;background:var(--fill2);position:relative;cursor:pointer;transition:background .2s}
 .switch::after{content:"";position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .2s}
 .switch:checked{background:#34c759}.switch:checked::after{transform:translateX(17px)}
+.pe{background:var(--card);border-radius:14px;box-shadow:var(--shadow);border:1px solid var(--line);overflow:hidden;margin-top:18px}
+.petool,.pefoot,.pebusy{display:flex;gap:8px;align-items:center;padding:10px 12px;flex-wrap:wrap}
+.petool{border-bottom:1px solid var(--line)}
+.pebusy{border-bottom:1px solid var(--line)} .pebusy .track{flex:1;margin:0} .pebusy .muted{max-width:45%}
+.pebody{display:flex;position:relative;min-height:330px;max-height:calc(100vh - 290px);overflow-y:auto;background:var(--bg)}
+.pelabels{width:118px;flex:none;border-right:1px solid var(--line);background:var(--card)}
+.pescroll{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden}
+.peruler{height:24px;position:relative;border-bottom:1px solid var(--line);font-size:10px;color:var(--muted);white-space:nowrap}
+#syncseq{padding:4px 8px;overflow:hidden;text-overflow:ellipsis}
+.peruler span{position:absolute;top:4px;border-left:1px solid var(--line);padding-left:3px;height:20px}
+.pelabel,.perow{height:62px;border-bottom:1px solid var(--line)}
+.pelabel{padding:12px 8px;font-size:12px;font-weight:600}.pelabel div{font-weight:400;font-size:11px;color:var(--muted)}
+.perow{position:relative}
+.peclip{position:absolute;top:5px;height:51px;border-radius:5px;overflow:hidden;background:#3d6fa8;cursor:pointer;min-width:3px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);transition:left .5s ease}
+.peclip.synced{background:#2e8b57}.peclip.lost{background:#b0413e}.peclip.sel{box-shadow:inset 0 0 0 2px #fff}
+.peclip canvas{position:absolute;left:0;bottom:0;width:100%;height:36px;opacity:.8}
+.peclip b{position:absolute;left:5px;top:1px;right:3px;color:#fff;font-size:11px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.peempty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:20px;color:var(--muted);pointer-events:none}
+.peempty b{color:var(--text);font-size:17px}
+.pefoot{border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.pefoot .key{width:10px;height:10px;border-radius:3px;background:#3d6fa8;margin-left:6px}.pefoot .key.synced{background:#2e8b57}.pefoot .key.lost{background:#b0413e}
+.pefoot label{display:flex;gap:6px;align-items:center} #syncsel{max-width:300px}
+main.wide{max-width:1200px}
 footer{text-align:center;color:var(--muted);font-size:12px;margin:28px auto 0;max-width:520px}
 @media (max-width:640px){.media img{width:112px;height:63px}h1{font-size:32px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -92,6 +115,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:28px auto 0;ma
 <body>
 <nav><div class="seg" id="tabs">
   <button data-tab="download" class="on">Download</button>
+  <button data-tab="sync">Sync (Beta)</button>
   <button data-tab="history">History</button>
   <button data-tab="settings">Settings</button>
 </div><button class="btn follow" id="follow" title="facebook.com/KaushanOfficial">Follow KAUSHAN</button></nav>
@@ -161,6 +185,33 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:28px auto 0;ma
   </div>
 </section>
 
+<section id="sync">
+  <div class="pe">
+    <div class="petool">
+      <button class="btn" id="syncadd">Add Media…</button>
+      <button class="btn" id="syncimport">Import XML Sequence…</button>
+      <button class="btn primary" id="syncgo">Synchronize</button>
+      <button class="btn" id="syncxml">Export XML…</button>
+      <span class="grow"></span>
+      <button class="link" id="syncremove">Remove selected</button>
+      <button class="link red" id="syncclear">Clear</button>
+    </div>
+    <div class="pebusy hide" id="syncbusy"><span class="muted ell" id="syncnote"></span>
+      <div class="track"><i id="syncbar"></i></div><button class="link" id="synccancel">Cancel</button></div>
+    <div class="pebody">
+      <div class="pelabels"><div class="peruler" id="syncseq"></div><div id="synclabels"></div></div>
+      <div class="pescroll" id="syncscroll"><div id="synccanvas"><div class="peruler" id="syncruler"></div>
+        <div id="syncrows"></div></div></div>
+      <div class="peempty" id="syncempty"><b>Add your clips and audio</b>
+        <span>or import a sequence exported from Premiere Pro (File, Export, Final Cut Pro XML)</span></div>
+    </div>
+    <div class="pefoot"><span class="key synced"></span>Synced<span class="key lost"></span>No match<span class="key"></span>Not synced yet
+      <span class="grow"></span><span class="ell" id="syncsel"></span><label>Zoom <input type="range" id="synczoom" min="1" max="40" value="1"></label></div>
+  </div>
+  <p class="msg" id="syncmsg"></p>
+  <div id="syncproblems"></div>
+</section>
+
 <section id="history">
   <div class="hero"><h1>History</h1><p class="sub">Stored only on this computer.</p></div>
   <div class="head"><span></span><button class="link red" id="wipe">Clear history</button></div>
@@ -184,7 +235,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:28px auto 0;ma
     <div class="row"><span>Follow KAUSHAN</span><button class="btn" id="fb">Facebook</button></div>
   </div>
   </section>
-<footer>EdyBuddy · by KAUSHAN<br>Download videos and music from YouTube, Instagram, Pinterest, Facebook and TikTok, make files Premiere Pro can open, clean hidden file info, and split songs into vocals and music. All on your own computer.<br>Download only content you have the right to use.</footer>
+<footer>EdyBuddy <b>Beta</b> · by KAUSHAN<br>Download videos and music from YouTube, Instagram, Pinterest, Facebook and TikTok, sync clips with audio, make files Premiere Pro can open, clean hidden file info, and split songs into vocals and music. All on your own computer.<br>Download only content you have the right to use.</footer>
 </main>
 
 <script>
@@ -342,15 +393,99 @@ async function poll(){
 // ---- wiring
 async function init(){
   boot = await api().boot(); settings = boot.settings;
-  $('version').textContent = boot.version;
+  $('version').textContent = boot.version + ' Beta';
   $('splitcard').hidden = !boot.split;
   showSettings(); setKind(settings.default_kind);
   if(!boot.ffmpeg) say('FFmpeg wasn’t found, so conversion to MP3 and Premiere formats is unavailable.', true);
   poll();
+  followSync();
   checkUpdates(true).catch(() => {});
 }
+let sync = {revision: -1, rows: [], clips: [], problems: [], phase: ''}, picked = null, following = false;
+const clock = t => { const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = Math.floor(t % 60);
+  return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0'); };
+function drawWave(canvas, c, width){
+  const n = c.peaks.length; if(!n) return;
+  canvas.width = Math.max(1, Math.min(4000, Math.round(width))); canvas.height = 36;
+  const g = canvas.getContext('2d'); g.fillStyle = 'rgba(255,255,255,.85)';
+  for(let x = 0; x < canvas.width; x++){
+    const at = c.from + (c.to - c.from) * x / canvas.width;
+    const h = Math.max(1, c.peaks[Math.min(n - 1, Math.floor(at * n))] * 0.34);
+    g.fillRect(x, 18 - h / 2, 1, h);
+  }
+}
+function drawTimeline(){
+  const total = Math.max(10, ...sync.clips.map(c => c.start + c.length)) * 1.02;
+  const room = Math.max(200, $('syncscroll').clientWidth);
+  const scale = room / total * +$('synczoom').value, width = Math.ceil(total * scale);
+  $('synccanvas').style.width = width + 'px';
+  const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].find(v => v * scale >= 70) || 3600;
+  const marks = [];
+  for(let t = 0; t < total; t += step){ const m = el('span', '', clock(t)); m.style.left = t * scale + 'px'; marks.push(m); }
+  $('syncruler').replaceChildren(...marks);
+  $('synclabels').replaceChildren(...sync.rows.map(r => { const n = el('div', 'pelabel', r.name);
+    const note = el('div', 'ell', r.note); n.append(note); return n; }));
+  const lines = sync.rows.map(() => el('div', 'perow'));
+  sync.clips.forEach(c => {
+    const box = el('div', 'peclip ' + c.state + (picked === c.file ? ' sel' : ''));
+    const w = Math.max(3, c.length * scale);
+    box.style.left = c.start * scale + 'px'; box.style.width = w + 'px';
+    const canvas = el('canvas'); box.append(canvas, el('b', '', c.name)); drawWave(canvas, c, w);
+    box.title = c.name + '  ·  starts ' + clock(c.start) + '  ·  ' + clock(c.length) + ' long' +
+      (Math.abs(c.drift) >= 0.04 ? '  ·  drifts ' + Math.abs(c.drift).toFixed(2) + ' s by the end' : '') +
+      (c.state === 'lost' ? '  ·  no matching sound' : '');
+    box.onclick = () => { picked = picked === c.file ? null : c.file; drawTimeline(); syncButtons(); $('syncsel').textContent = picked === null ? '' : box.title; };
+    lines[c.row].append(box);
+  });
+  $('syncrows').replaceChildren(...lines);
+  $('syncempty').classList.toggle('hide', sync.files > 0);
+  $('syncseq').textContent = sync.sequence || 'Timeline';
+  $('syncproblems').replaceChildren(...sync.problems.map(p => el('p', 'msg error', p.name + ': ' + p.detail)));
+}
+function syncButtons(){
+  const running = sync.phase === 'running';
+  $('syncadd').disabled = $('syncimport').disabled = running;
+  $('syncgo').disabled = running || sync.files - sync.problems.length < 2;
+  $('syncxml').disabled = sync.phase !== 'done';
+  $('syncclear').disabled = running || !sync.files;
+  $('syncremove').disabled = running || picked === null;
+}
+async function followSync(){
+  if(following) return; following = true;
+  try{
+    for(;;){
+      const s = await api().sync_state(sync.revision);
+      const changed = s.revision !== sync.revision, phase = sync.phase;
+      sync = Object.assign({}, sync, s);
+      const running = s.phase === 'running';
+      $('syncbusy').classList.toggle('hide', !(running || s.reading));
+      $('synccancel').classList.toggle('hide', !running);
+      $('syncnote').textContent = running ? s.message : 'Reading your files…';
+      $('syncbar').style.width = Math.round((running ? s.progress : 0) * 100) + '%';
+      if(changed) drawTimeline();
+      if(changed || phase !== s.phase){ $('syncmsg').textContent = running ? '' : s.message;
+        $('syncmsg').classList.toggle('error', s.phase === 'error'); }
+      syncButtons();
+      if(!running && !s.reading) break;
+      await new Promise(done => setTimeout(done, 350));
+    }
+  } finally { following = false; }
+}
+function syncSay(text, error){ $('syncmsg').textContent = text; $('syncmsg').classList.toggle('error', !!error); }
+$('syncadd').onclick = async () => { await api().sync_add(); followSync(); };
+$('syncimport').onclick = async () => { const r = await api().sync_import(); picked = null;
+  if(r.error) return syncSay(r.error, true); followSync(); };
+$('syncremove').onclick = async () => { await api().sync_remove(picked); picked = null; $('syncsel').textContent = ''; followSync(); };
+$('syncclear').onclick = async () => { await api().sync_clear(); picked = null; $('syncsel').textContent = ''; followSync(); };
+$('syncgo').onclick = async () => { await api().sync_start(); followSync(); };
+$('synccancel').onclick = () => api().sync_cancel();
+$('syncxml').onclick = async () => { const r = await api().sync_export();
+  if(r.error) syncSay(r.error, true); else if(r.saved) syncSay('Saved ' + r.saved + '. In Premiere Pro: File, Import.'); };
+$('synczoom').oninput = drawTimeline;
+window.addEventListener('resize', () => { if($('sync').classList.contains('on')) drawTimeline(); });
 $('tabs').onclick = e => { const t = e.target.dataset.tab; if(!t) return;
-  mark($('tabs'), 'tab', t); document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === t)); scrollTo(0, 0); };
+  mark($('tabs'), 'tab', t); document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === t)); scrollTo(0, 0);
+  document.querySelector('main').classList.toggle('wide', t === 'sync'); if(t === 'sync'){ drawTimeline(); syncButtons(); } };
 $('form').onsubmit = e => { e.preventDefault(); lookup(false); };
 $('url').addEventListener('paste', () => setTimeout(() => lookup(false), 0));
 $('whole').onclick = () => lookup(true);

@@ -2,7 +2,7 @@
 
 APP_NAME = "EdyBuddy"
 PUBLISHER = "KAUSHAN"
-__version__ = "3.7.0"
+__version__ = "3.8.0"
 
 FACEBOOK_URL = "https://www.facebook.com/KaushanOfficial"
 FACEBOOK_DISPLAY = "facebook.com/KaushanOfficial"

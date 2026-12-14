@@ -1,4 +1,4 @@
-# EdyBuddy
+# EdyBuddy (Beta)
 
 Download YouTube, Instagram, Pinterest, Facebook and TikTok videos that open straight in Adobe Premiere Pro. By **KAUSHAN**.
 
@@ -18,6 +18,7 @@ Install once. After that the app tells you when there is a new version and **upd
 
 The app isn't code-signed (that needs paid developer accounts), so your system warns you once:
 
+- **Auto Sync (beta):** line up camera clips and audio recordings by their sound (or an XML sequence from Premiere Pro) and export an XML timeline for Premiere.
 - **Windows:** choose **More info → Run anyway**.
 - **Mac:** open the app, then go to **System Settings → Privacy & Security → Open Anyway**.
 

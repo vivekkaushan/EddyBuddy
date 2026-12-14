@@ -17,7 +17,7 @@ import webbrowser
 from pathlib import Path
 from typing import Optional
 
-from . import formats, installer, paths, separate, system, updates, urls
+from . import formats, installer, paths, separate, syncer, system, updates, urls
 from .config import SettingsStore, sanitize
 from .constants import APP_NAME, FACEBOOK_URL, MIN_FREE_BYTES, RELEASES_URL, __version__
 from .engine import (DownloadItem, DownloadManager, FetchError, Status, fetch_playlist,
@@ -47,6 +47,7 @@ class Api:
         self._manager = manager or DownloadManager(self._on_event, ffmpeg_path=self._ffmpeg,
                                                    min_free_bytes=MIN_FREE_BYTES)
         self._window = None
+        self._sync = syncer.Session(self._ffmpeg)
         self._found: dict = {}      # token -> list of EntryInfo from the last lookups
         self._history_version = 0
         self._update = None         # newest release found by check_updates
@@ -189,6 +190,51 @@ class Api:
                               dest_dir=os.path.dirname(p), source="split") for p in (picked or [])]
         accepted, _ = self._manager.enqueue(items)
         return {"added": len(accepted)}
+
+    # -- auto sync ---------------------------------------------------------------
+
+    def sync_state(self, revision: int = -1) -> dict:
+        return self._sync.state(revision)
+
+    def sync_add(self) -> None:
+        kinds = ";".join(f"*.{e}" for e in syncer.EXTENSIONS)
+        self._sync.add(self._dialog("OPEN", allow_multiple=True, file_types=(f"Video and audio ({kinds})",)) or [])
+
+    def sync_import(self) -> dict:
+        picked = self._dialog("OPEN", file_types=("Premiere sequence (*.xml)",))
+        if not picked:
+            return {}
+        try:
+            self._sync.load_xml(picked[0])
+        except syncer.SyncError as exc:
+            return {"error": str(exc)}
+        return {}
+
+    def sync_remove(self, index: int) -> None:
+        self._sync.remove(int(index))
+
+    def sync_clear(self) -> None:
+        self._sync.clear()
+
+    def sync_start(self) -> None:
+        self._sync.start()
+
+    def sync_cancel(self) -> None:
+        self._sync.cancel()
+
+    def sync_export(self) -> dict:
+        if not self._sync.plan:
+            return {"error": "Sync the files first."}
+        picked = self._dialog("SAVE", directory=os.path.dirname(self._sync.paths[0]),
+                              save_filename="EdyBuddy sync.xml")
+        if not picked:
+            return {}
+        try:
+            target = self._sync.save_xml(picked if isinstance(picked, str) else picked[0])
+        except syncer.SyncError as exc:
+            return {"error": str(exc)}
+        system.open_path(Path(target).parent)
+        return {"saved": os.path.basename(target)}
 
     # -- metadata cleaner ------------------------------------------------------
 
