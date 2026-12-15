@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 from typing import NamedTuple, Optional, Tuple
 
+from .netutil import https_context
 from .constants import RELEASES_URL, UPDATE_API_URL, __version__
 
 
@@ -49,7 +50,7 @@ def check_for_updates(current: str = __version__, endpoint: str = UPDATE_API_URL
         "User-Agent": f"K-Downloader/{current}",
     })
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as resp:  # nosec - fixed https endpoint
+        with urllib.request.urlopen(request, timeout=timeout, context=https_context()) as resp:  # nosec - fixed https endpoint
             data = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         if exc.code == 404:

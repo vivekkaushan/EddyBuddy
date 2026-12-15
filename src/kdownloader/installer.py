@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .constants import REPO_URL
+from .netutil import https_context
 
 BUNDLE_ID = "com.kaushan.kdownloader"
 
@@ -56,7 +57,7 @@ def download(url: str, digest: str, folder: Path, progress: Callable[[float], No
     sha = hashlib.sha256()
     request = urllib.request.Request(url, headers={"User-Agent": "K-Downloader"})
     try:
-        with urllib.request.urlopen(request, timeout=30) as resp, open(target, "wb") as out:  # nosec - checked above
+        with urllib.request.urlopen(request, timeout=30, context=https_context()) as resp, open(target, "wb") as out:  # nosec - checked above
             total, done = int(resp.headers.get("Content-Length") or 0), 0
             while True:
                 chunk = resp.read(256 * 1024)
