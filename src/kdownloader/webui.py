@@ -244,22 +244,45 @@ class Api:
     def sync_cancel(self) -> None:
         self._sync.cancel()
 
-    def sync_preview_audio(self, at: float, seconds: float) -> str:
-        return base64.b64encode(self._sync.preview_audio(float(at), min(30.0, float(seconds)))).decode("ascii")
+    def sync_preview_audio(self, at: float, seconds: float, program: bool = False) -> str:
+        return base64.b64encode(self._sync.preview_audio(float(at), min(30.0, float(seconds)),
+                                                         bool(program))).decode("ascii")
+
+    def mc_state(self) -> dict:
+        return self._sync.multicam_state()
+
+    def mc_edit(self, style: str, pace: float, wide: str) -> dict:
+        try:
+            return self._sync.multicam_edit(style, pace, wide)
+        except syncer.SyncError as exc:
+            return {"error": str(exc), "ready": False, "cams": [], "shots": []}
+
+    def mc_swap(self, index: int) -> dict:
+        return self._sync.multicam_swap(int(index))
+
+    def mc_frames(self, at: float) -> list:
+        return [{"name": f["name"], "active": f["active"], "image": base64.b64encode(f["image"]).decode("ascii")}
+                for f in self._sync.multicam_frames(float(at))]
+
+    def mc_export(self) -> dict:
+        return self._export(True)
 
     def sync_preview_frames(self, at: float) -> list:
         return [{"name": f["name"], "image": base64.b64encode(f["image"]).decode("ascii")}
                 for f in self._sync.preview_frames(float(at))]
 
     def sync_export(self) -> dict:
+        return self._export(False)
+
+    def _export(self, multicam: bool) -> dict:
         if not self._sync.plan:
             return {"error": "Sync the files first."}
         picked = self._dialog("SAVE", directory=os.path.dirname(self._sync.paths[0]),
-                              save_filename="EdyBuddy sync.xml")
+                              save_filename="EdyBuddy multicam.xml" if multicam else "EdyBuddy sync.xml")
         if not picked:
             return {}
         try:
-            target = self._sync.save_xml(picked if isinstance(picked, str) else picked[0])
+            target = self._sync.save_xml(picked if isinstance(picked, str) else picked[0], multicam)
         except syncer.SyncError as exc:
             return {"error": str(exc)}
         system.open_path(Path(target).parent)

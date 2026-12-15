@@ -86,7 +86,7 @@ select{appearance:none;-webkit-appearance:none;border:0;border-radius:980px;back
 .switch:checked{background:#34c759}.switch:checked::after{transform:translateX(17px)}
 body.editing main{max-width:none;padding:0 12px 10px} body.editing footer{display:none}
 body.editing{height:100vh;overflow:hidden;display:flex;flex-direction:column} body.editing main{flex:1;min-height:0;width:100%}
-body.editing section#sync.on{display:flex;flex-direction:column;height:100%;animation:none}
+body.editing section#sync.on,body.editing section#multicam.on{display:flex;flex-direction:column;height:100%;animation:none}
 .pe{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border-radius:12px;box-shadow:var(--shadow);border:1px solid var(--line);overflow:auto}
 .pe.drop{outline:2px dashed #0a84ff;outline-offset:-2px}
 .petool,.pefoot,.pebusy{display:flex;gap:8px;align-items:center;padding:10px 12px;flex-wrap:wrap}
@@ -100,7 +100,7 @@ body.editing section#sync.on{display:flex;flex-direction:column;height:100%;anim
 .pebody::-webkit-scrollbar-thumb{background:#5a5a5a;border-radius:8px;border:3px solid #191919;min-width:40px;min-height:40px}
 .pelabels{width:132px;flex:none;position:sticky;left:0;z-index:3;background:#262626;border-right:1px solid #0d0d0d;min-height:100%}
 .peruler{height:24px;position:sticky;top:0;z-index:2;background:#1d1d1d;border-bottom:1px solid #0d0d0d;font-size:10px;color:#9a9a9a;white-space:nowrap}
-#syncruler{cursor:pointer;background-image:repeating-linear-gradient(90deg,#4a4a4a 0 1px,transparent 1px var(--tick,20px));background-size:100% 5px;background-position:0 100%;background-repeat:no-repeat}
+#syncruler,#mcruler{cursor:pointer;background-image:repeating-linear-gradient(90deg,#4a4a4a 0 1px,transparent 1px var(--tick,20px));background-size:100% 5px;background-position:0 100%;background-repeat:no-repeat}
 .peruler span{position:absolute;top:3px;border-left:1px solid #5a5a5a;padding-left:4px;height:20px}
 .pelabel,.perow{height:var(--h);border-bottom:1px solid #111;overflow:hidden}
 .pelabel{display:flex;gap:8px;align-items:center;padding:0 8px;font-size:12px;font-weight:600;color:#e4e4e4}
@@ -108,9 +108,9 @@ body.editing section#sync.on{display:flex;flex-direction:column;height:100%;anim
 .pelabel div{min-width:0}.pelabel small{display:block;font-weight:400;font-size:11px;color:#8d8d8d;max-width:80px}
 .pelabel.first-audio,.perow.first-audio{border-top:4px solid #0d0d0d}
 .perow:nth-child(odd){background:#232323}
-#synccanvas{position:relative;flex:none;min-height:100%} #syncrows{position:relative}
-#synchead{position:absolute;top:0;bottom:0;left:0;width:1px;background:#4aa8ff;pointer-events:none;z-index:2}
-#synchead::before{content:"";position:sticky;top:0;display:block;margin-left:-6px;width:13px;height:11px;background:#4aa8ff;clip-path:polygon(0 0,100% 0,100% 55%,50% 100%,0 55%)}
+#synccanvas,#mccanvas{position:relative;flex:none;min-height:100%} #syncrows,#mcrows{position:relative}
+#synchead,#mchead{position:absolute;top:0;bottom:0;left:0;width:1px;background:#4aa8ff;pointer-events:none;z-index:2}
+#synchead::before,#mchead::before{content:"";position:sticky;top:0;display:block;margin-left:-6px;width:13px;height:11px;background:#4aa8ff;clip-path:polygon(0 0,100% 0,100% 55%,50% 100%,0 55%)}
 .peview{padding:8px 12px 6px}
 .peframes{display:flex;gap:8px;justify-content:center;height:var(--view,clamp(90px,17vh,190px));align-items:center;background:#000;border-radius:8px;padding:6px;color:#8e8e93;font-size:12px}
 .peframes figure{margin:0;position:relative;height:100%;min-width:0} .peframes img{display:block;width:100%;height:100%;object-fit:contain;border-radius:4px}
@@ -120,10 +120,20 @@ body.editing section#sync.on{display:flex;flex-direction:column;height:100%;anim
 .pesplit::after{content:"";position:absolute;left:50%;top:3px;width:36px;height:2px;margin-left:-18px;background:var(--muted);border-radius:2px}
 .eq{display:flex;gap:2px;align-items:flex-end;height:14px;flex:none} .eq i{width:3px;height:100%;background:var(--blue);border-radius:2px;transform-origin:bottom;animation:eq .8s ease-in-out infinite}
 .eq i:nth-child(2){animation-delay:.2s} .eq i:nth-child(3){animation-delay:.4s} .eq i:nth-child(4){animation-delay:.1s}
+.btn.go{background:#0a84ff;color:#fff;animation:pulse 1.8s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(10,132,255,.55)}50%{box-shadow:0 0 0 9px rgba(10,132,255,0)}}
+.mcopt{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)} .mcopt input[type=range]{width:100px}
+.mcopt select{max-width:130px}
+.peclip.shot{cursor:pointer;background:#4aa8ff;animation:pop .35s ease both;box-shadow:inset 0 0 0 1px rgba(0,0,0,.45)}
+.peclip.shot.now{box-shadow:inset 0 0 0 2px #fff} .peclip.shot b{background:rgba(0,0,0,.3)}
+.peclip.still{animation:none} .peclip.dim{opacity:.6;cursor:default}
+.peframes figure.live img{outline:3px solid #ff453a;outline-offset:-3px} .peframes figure.live figcaption{background:#ff453a}
+.peempty .btn{pointer-events:auto;margin-top:6px}
+.pefoot .dot{width:10px;height:10px;border-radius:50%;margin-left:6px}
 @keyframes eq{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
 .pe.syncing .peclip::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.45) 50%,transparent 70%);animation:shine 1.2s linear infinite}
 @keyframes shine{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
-.pe.syncing #synccanvas::before{content:"";position:absolute;z-index:1;top:0;bottom:0;width:90px;margin-left:-90px;background:linear-gradient(90deg,transparent,rgba(10,132,255,.35));border-right:2px solid var(--blue);animation:scan 1.8s linear infinite;pointer-events:none}
+.pe.syncing #synccanvas::before,.pe.syncing #mccanvas::before{content:"";position:absolute;z-index:1;top:0;bottom:0;width:90px;margin-left:-90px;background:linear-gradient(90deg,transparent,rgba(10,132,255,.35));border-right:2px solid var(--blue);animation:scan 1.8s linear infinite;pointer-events:none}
 @keyframes scan{from{left:0}to{left:calc(100% + 90px)}}
 .perow{position:relative}
 .peclip{position:absolute;height:calc(var(--h) - 4px);border-radius:3px;overflow:hidden;background:#7479bd;cursor:pointer;min-width:3px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.55);animation:pop .35s ease;transform-origin:left;transition:left .9s cubic-bezier(.2,.8,.2,1),top .9s cubic-bezier(.2,.8,.2,1),background-color .4s}
@@ -149,6 +159,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:28px auto 0;ma
 <nav><div class="seg" id="tabs">
   <button data-tab="download" class="on">Download</button>
   <button data-tab="sync">Sync Buddy</button>
+  <button data-tab="multicam">Multicam Buddy</button>
   <button data-tab="history">History</button>
   <button data-tab="settings">Settings</button>
 </div><button class="btn follow" id="follow" title="facebook.com/KaushanOfficial">Follow KAUSHAN</button></nav>
@@ -226,6 +237,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:28px auto 0;ma
       <button class="btn" id="syncimport" title="Import a sequence exported from Premiere Pro">Import XML…</button>
       <button class="btn primary" id="syncgo">Synchronize</button>
       <button class="btn" id="syncxml">Export XML…</button>
+      <button class="btn go hide" id="syncmulti">Multicam Buddy ▸</button>
       <span class="grow"></span>
       <button class="link" id="syncremove">Remove selected</button>
       <button class="link red" id="syncclear">Clear</button>
@@ -252,6 +264,40 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:28px auto 0;ma
   </div>
   <p class="msg" id="syncmsg"></p>
   <div id="syncproblems"></div>
+</section>
+
+<section id="multicam">
+  <div class="pe" id="mcpe">
+    <div class="petool">
+      <button class="btn primary" id="mcedit">Auto Edit</button>
+      <button class="btn" id="mcxml">Export XML…</button>
+      <span class="seg" id="mcstyle"><button data-s="speaker" class="on" title="Cut to whoever is talking">Follow the speaker</button><button data-s="rhythm" title="Rotate through the cameras">Switch on a beat</button></span>
+      <label class="mcopt">Cuts <span>Calm</span><input type="range" id="mcpace" min="0" max="100" value="50" aria-label="How often to cut"><span>Fast</span></label>
+      <label class="mcopt">Wide shot <select id="mcwide" title="Used when nobody is talking"><option value="">None</option></select></label>
+      <span class="grow"></span><span class="muted" id="mcstats"></span>
+    </div>
+    <div class="pebusy hide" id="mcbusy"><span class="eq"><i></i><i></i><i></i><i></i></span><span class="muted ell" id="mcnote"></span>
+      <div class="track"><i id="mcbar" style="transition-duration:.9s"></i></div></div>
+    <div class="peview hide" id="mcview">
+      <div class="peframes" id="mcframes"></div>
+      <div class="peplay"><button class="btn" id="mcplay">▶ Play</button>
+        <span class="muted">Click a shot in the Multicam row to switch its camera. Space plays and pauses.</span></div>
+    </div>
+    <div class="pebar"><b id="mctime">00:00:00</b><span class="ell" id="mcnow">Multicam</span></div>
+    <div class="pewrap">
+      <div class="pebody" id="mcscroll">
+        <div class="pelabels"><div class="peruler"></div><div id="mclabels"></div></div>
+        <div id="mccanvas"><div class="peruler" id="mcruler"></div><div id="mcrows"></div><div id="mchead"></div></div>
+      </div>
+      <div class="peempty" id="mcempty"><b>Sync your clips first</b>
+        <span>When your files are synced, press Multicam Buddy and the edit is made for you.</span>
+        <button class="btn" id="mcgo">Go to Sync Buddy</button></div>
+    </div>
+    <div class="pefoot" id="mclegend"><span class="grow"></span>
+      <label>Track height <input type="range" id="mchigh" min="36" max="140" value="62"></label>
+      <label>Zoom <input type="range" id="mczoom" min="0" max="100" value="0"></label><button class="link" id="mcfit">Fit</button></div>
+  </div>
+  <p class="msg" id="mcmsg"></p>
 </section>
 
 <section id="history">
@@ -550,13 +596,16 @@ $('syncsplit').onpointerdown = e => {
 };
 
 // ---- playback: sound is mixed from the timeline in short pieces, pictures are stills from each camera
-const PIECE = 12, player = {on: false, at: 0, ctx: null, run: 0, sources: [], from: 0, start: 0, queued: 0, asking: false};
+const PIECE = 12, player = {mode: 'sync', on: false, at: 0, ctx: null, run: 0, sources: [], from: 0, start: 0, queued: 0, asking: false};
+const cur = () => player.mode === 'mc' ? mc : sync, pre = () => player.mode === 'mc' ? 'mc' : 'sync';
+const framesNow = () => player.mode === 'mc' ? mcPictures() : pictures();
 function showHead(){
-  $('synchead').style.left = player.at * (sync.scale || 0) + 'px';
-  $('synctime').textContent = clock(player.at);
+  $(pre() + 'head').style.left = player.at * (cur().scale || 0) + 'px';
+  $(pre() + 'time').textContent = clock(player.at);
+  if(player.mode === 'mc') mcNow();
 }
 async function piece(at){
-  const text = await api().sync_preview_audio(at, PIECE);
+  const text = await api().sync_preview_audio(at, PIECE, player.mode === 'mc');
   return player.ctx.decodeAudioData(Uint8Array.from(atob(text), c => c.charCodeAt(0)).buffer);
 }
 function sound(buffer, when){
@@ -564,24 +613,24 @@ function sound(buffer, when){
   player.sources.push(s); s.onended = () => player.sources.splice(player.sources.indexOf(s), 1);
 }
 function pause(){
-  player.on = false; player.run++; player.sources.forEach(s => s.stop()); $('syncplay').textContent = '▶ Play';
+  player.on = false; player.run++; player.sources.forEach(s => s.stop()); $('syncplay').textContent = $('mcplay').textContent = '▶ Play';
 }
 async function play(){
   player.ctx = player.ctx || new AudioContext(); player.ctx.resume();   // must happen inside the click
-  if(player.at >= sync.end - .05) player.at = 0;
-  pause(); player.on = true; $('syncplay').textContent = '❚❚ Pause';
+  if(player.at >= cur().end - .05) player.at = 0;
+  pause(); player.on = true; $('syncplay').textContent = $('mcplay').textContent = '❚❚ Pause';
   const run = player.run, from = player.at, first = await piece(from);
   if(run !== player.run) return;
   player.from = from; player.start = player.ctx.currentTime + .05; player.queued = 1; sound(first, player.start);
   const tick = async () => {
     if(run !== player.run) return;
     player.at = from + Math.max(0, player.ctx.currentTime - player.start);
-    if(player.at >= sync.end){ player.at = sync.end; pause(); showHead(); return; }
-    showHead(); pictures();
-    const x = player.at * sync.scale, box = $('syncscroll');
+    if(player.at >= cur().end){ player.at = cur().end; pause(); showHead(); return; }
+    showHead(); framesNow();
+    const x = player.at * cur().scale, box = $(pre() + 'scroll');
     if(x < box.scrollLeft || x > box.scrollLeft + box.clientWidth - LABELS - 20) box.scrollLeft = x - 20;
     requestAnimationFrame(tick);
-    if(!player.asking && from + player.queued * PIECE < sync.end && player.at > from + player.queued * PIECE - 5){
+    if(!player.asking && from + player.queued * PIECE < cur().end && player.at > from + player.queued * PIECE - 5){
       player.asking = true;
       try{ const next = await piece(from + player.queued * PIECE);
         if(run === player.run){ sound(next, player.start + player.queued * PIECE); player.queued++; }
@@ -607,20 +656,151 @@ async function pictures(){
   } finally { framing = false; }
 }
 function seek(t){
-  const playing = player.on; pause(); player.at = Math.max(0, Math.min(sync.end || 0, t)); showHead();
-  if(playing) play(); else pictures();
+  const playing = player.on; pause(); player.at = Math.max(0, Math.min(cur().end || 0, t)); showHead();
+  if(playing) play(); else framesNow();
 }
 $('syncplay').onclick = () => player.on ? pause() : play();
 $('synccanvas').onclick = e => seek((e.clientX - $('synccanvas').getBoundingClientRect().left) / sync.scale);
 document.addEventListener('keydown', e => {
-  if(e.code !== 'Space' || !$('sync').classList.contains('on') || !sync.clips.length || /INPUT|BUTTON|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const tab = $('multicam').classList.contains('on') ? 'mc' : $('sync').classList.contains('on') ? 'sync' : '';
+  if(e.code !== 'Space' || !tab || /INPUT|BUTTON|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if(tab !== player.mode){ pause(); player.mode = tab; }
+  if(!(tab === 'mc' ? mc.ready && mc.shots.length : sync.clips.length)) return;
   e.preventDefault(); player.on ? pause() : play();
 });
+$('mcplay').onclick = () => { if(player.mode !== 'mc'){ pause(); player.mode = 'mc'; } player.on ? pause() : play(); };
+$('mccanvas').onclick = e => { if(!e.target.closest('.shot')) seek((e.clientX - $('mccanvas').getBoundingClientRect().left) / mc.scale); };
+// ---- Multicam Buddy
+const mc = {ready: false, cams: [], shots: [], settings: {}, style: 'speaker', pace: 50, wide: '', scale: 0, end: 0, run: 0, blocks: [], shown: -2};
+const COLORS = ['#4aa8ff', '#ff9f0a', '#bf5af2', '#30d158', '#ff453a', '#64d2ff', '#ffd60a', '#ff6482'];
+const camColor = n => COLORS[(n < 0 ? 0 : n) % COLORS.length];
+const camIndex = name => { const m = /Cam (\d+)/.exec(name); return m ? +m[1] - 1 : -1; };
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+async function mcRefresh(){
+  const r = await api().mc_state();
+  Object.assign(mc, r, {shots: r.shots || []});
+  mcControls();
+  if(r.ready && !mc.shots.length && sync.phase === 'done') return mcRun(); else mcDraw(false);
+}
+function mcControls(){
+  const wide = $('mcwide'); wide.replaceChildren(el('option', '', 'None'), ...mc.cams.map(c => el('option', '', c)));
+  [...wide.options].forEach((o, n) => o.value = n ? o.textContent : ''); wide.value = mc.wide;
+  $('mclegend').replaceChildren(...mc.cams.flatMap((c, n) => { const d = el('span', 'dot'); d.style.background = camColor(n); return [d, document.createTextNode(c)]; }),
+    el('span', 'grow'), ...[...$('mclegend').querySelectorAll('label,button')]);
+}
+async function mcRun(){
+  const run = ++mc.run, began = Date.now();
+  const pe = $('mcpe'); pe.classList.add('syncing'); $('mcbusy').classList.remove('hide');
+  $('mcnote').textContent = 'Auto-editing: choosing the best camera for every moment…';
+  $('mcbar').style.width = '0'; requestAnimationFrame(() => requestAnimationFrame(() => $('mcbar').style.width = '100%'));
+  pause();
+  const r = await api().mc_edit(mc.style, mc.pace / 100, mc.wide);
+  await sleep(Math.max(0, 1000 - (Date.now() - began)));
+  if(run !== mc.run) return;
+  pe.classList.remove('syncing'); $('mcbusy').classList.add('hide');
+  if(r.error){ $('mcmsg').textContent = r.error; $('mcmsg').classList.add('error'); return; }
+  $('mcmsg').textContent = ''; $('mcmsg').classList.remove('error');
+  Object.assign(mc, r, {shots: r.shots || []});
+  mc.wide = (r.settings || {}).wide || ''; mcDraw(true); mcPictures();
+}
+let mcTimer;
+const mcLater = () => { clearTimeout(mcTimer); mcTimer = setTimeout(() => mc.ready && mcRun(), 350); };
+function mcStats(){
+  $('mcstats').textContent = mc.shots.length ? (mc.cuts || 0) + ' cuts  ·  average shot ' + (mc.average || 0).toFixed(1) + ' s' : '';
+}
+function mcDraw(fresh){
+  const ready = mc.ready && sync.clips.length > 0;
+  $('mcempty').classList.toggle('hide', ready); $('mcview').classList.toggle('hide', !ready);
+  $('mcedit').disabled = !ready; $('mcxml').disabled = !(ready && mc.shots.length);
+  mcStats();
+  if(!ready){ $('mclabels').replaceChildren(); $('mcrows').replaceChildren(); return; }
+  mc.end = sync.end;
+  const total = Math.max(10, mc.end) * 1.02, room = Math.max(200, $('mcscroll').clientWidth - LABELS);
+  const fit = room / total, scale = Math.min(Math.max(fit, 200), fit * 2 ** (+$('mczoom').value / 11));
+  const width = Math.max(room, Math.ceil(total * scale)), H = +$('mchigh').value;
+  mc.scale = scale; $('mcscroll').style.setProperty('--h', H + 'px'); $('mccanvas').style.width = width + 'px';
+  const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].find(v => v * scale >= 90) || 3600;
+  $('mcruler').style.setProperty('--tick', step * scale / 5 + 'px');
+  const marks = [];
+  for(let t = 0; t * scale < width; t += step){ const m = el('span', '', clock(t)); m.style.left = t * scale + 'px'; marks.push(m); }
+  $('mcruler').replaceChildren(...marks);
+  // the finished edit on top, then the cameras (V1 at the bottom of them), then the recordings
+  const cams = sync.rows.filter(r => r.video).length;
+  const slot = i => 1 + (sync.rows[i].video ? cams - 1 - i : i);
+  const order = [-1, ...sync.rows.map((r, i) => i).sort((a, b) => slot(a) - slot(b))];
+  const first = i => i >= 0 && !sync.rows[i].video && slot(i) === cams + 1;
+  $('mclabels').replaceChildren(...order.map(i => { const r = i < 0 ? {name: 'Multicam', note: mc.shots.length + ' shots', video: true} : sync.rows[i];
+    const n = el('div', 'pelabel' + (first(i) ? ' first-audio' : '')), text = el('div');
+    text.append(document.createTextNode(r.name), el('small', 'ell', r.note));
+    n.append(el('em', '', i < 0 ? 'V' + (cams + 1) : r.video ? 'V' + (i + 1) : 'A' + (i - cams + 1)), text); return n; }));
+  const holder = $('mcrows'); holder.replaceChildren(...order.map(i => el('div', 'perow' + (first(i) ? ' first-audio' : ''))));
+  const top = (sl, extra) => sl * (H + 1) + 2 + extra;
+  sync.clips.forEach(c => {
+    const row = sync.rows[c.row], n = camIndex(row.name), w = Math.max(3, c.length * scale);
+    const box = el('div', 'peclip still dim'), canvas = el('canvas');
+    box.append(canvas, el('b', '', c.name)); drawWave(canvas, c, w);
+    box.style.cssText = `left:${c.start * scale}px;width:${w}px;top:${top(slot(c.row), row.video ? 0 : 4)}px;background:${row.video ? camColor(n) : '#4f8f84'}`;
+    holder.append(box);
+  });
+  mc.blocks = mc.shots.map((s, k) => {
+    const box = el('div', 'peclip shot' + (fresh ? '' : ' still')), w = Math.max(3, (s.end - s.start) * scale);
+    box.append(el('b', '', mc.cams[s.cam]));
+    box.style.cssText = `left:${s.start * scale}px;width:${w}px;top:${top(0, 0)}px;background:${camColor(s.cam)};animation-delay:${fresh ? Math.min(1200, k * 25) : 0}ms`;
+    box.title = mc.cams[s.cam] + '  ·  ' + clock(s.start) + ' to ' + clock(s.end) + '  ·  click to switch camera';
+    box.onclick = async () => { Object.assign(mc, await api().mc_swap(k), {shots: (await api().mc_state()).shots}); mcDraw(false); mcPictures(); };
+    holder.append(box); return box;
+  });
+  mc.shown = -2; player.at = Math.min(player.at, mc.end); showHead();
+}
+function mcNow(){
+  const k = mc.shots.findIndex(s => s.start <= player.at && player.at < s.end);
+  if(k === mc.shown) return; mc.shown = k;
+  mc.blocks.forEach((b, n) => b.classList.toggle('now', n === k));
+  $('mcnow').textContent = k < 0 ? 'Multicam' : 'Showing ' + mc.cams[mc.shots[k].cam];
+}
+let mcFraming = false, mcAgain = false, mcShownAt = 0;
+async function mcPictures(){
+  if(mcFraming){ mcAgain = true; return; }
+  if(player.on && Date.now() - mcShownAt < 250) return;
+  mcFraming = true;
+  try{
+    do{
+      mcAgain = false;
+      const shots = await api().mc_frames(player.at); mcShownAt = Date.now();
+      $('mcframes').replaceChildren(...(shots.length ? shots.map(f => { const box = el('figure', f.active ? 'live' : ''), img = el('img');
+        img.src = 'data:image/jpeg;base64,' + f.image; img.alt = f.name; box.append(img, el('figcaption', '', f.active ? f.name + '  ·  on air' : f.name)); return box; })
+        : [el('span', '', 'No camera is recording here')]));
+    } while(mcAgain && !player.on);
+  } finally { mcFraming = false; }
+}
+function mcZoom(value, at){
+  const box = $('mcscroll'), before = mc.scale || 1;
+  const x = at === undefined ? Math.max(0, Math.min(box.clientWidth - LABELS, player.at * before - box.scrollLeft)) : at;
+  const time = (box.scrollLeft + x) / before;
+  $('mczoom').value = value; mcDraw(false); box.scrollLeft = time * mc.scale - x;
+}
+$('mczoom').oninput = () => mcZoom($('mczoom').value);
+$('mchigh').oninput = () => mcDraw(false);
+$('mcfit').onclick = () => mcZoom(0);
+$('mcscroll').addEventListener('wheel', e => {
+  if(!(e.altKey || e.ctrlKey || e.metaKey)) return;
+  e.preventDefault(); mcZoom(+$('mczoom').value - Math.sign(e.deltaY || e.deltaX) * 4, e.clientX - $('mcscroll').getBoundingClientRect().left - LABELS);
+}, {passive: false});
+$('mcedit').onclick = mcRun;
+$('mcstyle').onclick = e => { const v = e.target.dataset.s; if(!v) return; mc.style = v; mark($('mcstyle'), 's', v); mcLater(); };
+$('mcpace').oninput = () => { mc.pace = +$('mcpace').value; mcLater(); };
+$('mcwide').onchange = () => { mc.wide = $('mcwide').value; mcLater(); };
+$('mcxml').onclick = async () => { const r = await api().mc_export(); const m = $('mcmsg');
+  m.classList.toggle('error', !!r.error);
+  m.textContent = r.error || (r.saved ? 'Saved ' + r.saved + '. In Premiere Pro: File, Import. Your cameras are below, the finished edit is the top video track.' : ''); };
+window.addEventListener('resize', () => { if($('multicam').classList.contains('on')) mcDraw(false); });
+
 function syncButtons(){
   const running = sync.phase === 'running';
   $('syncadd').disabled = $('syncfolder').disabled = $('syncimport').disabled = running;
   $('syncgo').disabled = running || sync.files - sync.problems.length < 2;
   $('syncxml').disabled = sync.phase !== 'done';
+  $('syncmulti').classList.toggle('hide', !(sync.phase === 'done' && sync.cameras >= 2));
   $('syncclear').disabled = running || !sync.files;
   $('syncremove').disabled = running || picked === null;
 }
@@ -672,10 +852,16 @@ $('synccancel').onclick = () => api().sync_cancel();
 $('syncxml').onclick = async () => { const r = await api().sync_export();
   if(r.error) syncSay(r.error, true); else if(r.saved) syncSay('Saved ' + r.saved + '. In Premiere Pro: File, Import.'); };
 window.addEventListener('resize', () => { if($('sync').classList.contains('on')) drawTimeline(); });
-$('tabs').onclick = e => { const t = e.target.dataset.tab; if(!t) return;
-  if(t !== 'sync') pause();
+function openTab(t){
+  pause(); player.mode = t === 'multicam' ? 'mc' : 'sync';
   mark($('tabs'), 'tab', t); document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === t)); scrollTo(0, 0);
-  document.body.classList.toggle('editing', t === 'sync'); if(t === 'sync'){ drawTimeline(); syncButtons(); } };
+  document.body.classList.toggle('editing', t === 'sync' || t === 'multicam');
+  if(t === 'sync'){ drawTimeline(); syncButtons(); }
+  if(t === 'multicam') mcRefresh();
+}
+$('tabs').onclick = e => { const t = e.target.dataset.tab; if(t) openTab(t); };
+$('syncmulti').onclick = () => openTab('multicam');
+$('mcgo').onclick = () => openTab('sync');
 $('form').onsubmit = e => { e.preventDefault(); lookup(false); };
 $('url').addEventListener('paste', () => setTimeout(() => lookup(false), 0));
 $('whole').onclick = () => lookup(true);

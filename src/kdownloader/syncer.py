@@ -23,7 +23,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
-from . import premiere
+from . import multicam, premiere
 
 RATE = 8000                 # analysis sample rate
 HOP = 80                    # 10 ms
@@ -39,6 +39,8 @@ GAP = 5.0                   # seconds between unrelated groups on the timeline
 WORKERS = max(1, min(4, os.cpu_count() or 1))   # files read, or pairs matched, at once
 
 _FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+PROGRAM = "\uffffMulticam"      # the track key of the finished multicam edit: sorts above every camera
 
 
 EXTENSIONS = ("mp4", "mov", "m4v", "mkv", "avi", "mts", "m2ts", "mxf", "webm",
@@ -137,6 +139,9 @@ def _lane_names(lanes: List[tuple]) -> List[str]:
     """
     names, numbers, seen, counts = [], {}, {}, {True: 0, False: 0}
     for key, video in lanes:
+        if key == PROGRAM:
+            names.append("Multicam")
+            continue
         if (key, video) not in numbers or not video:
             counts[video] += 1
             numbers[key, video] = counts[video]
@@ -540,10 +545,11 @@ def default_cut(index: int, media: Media) -> Cut:
 
 def arrange(plan: Plan, cuts: List[Cut]) -> List[Tuple[Cut, float]]:
     """Where each cut goes once its file has been synced."""
-    start = {p.index: p.start for p in plan.placements}
-    spots = [(c, start[c.file] + c.tin) for c in cuts]
-    first = min((s for _, s in spots), default=0.0)
-    return [(c, s - first) for c, s in spots]
+    start = {p.index: p.start for p in plan.placements if p.matched}
+    before = _spots(cuts, None)                 # files that found no match stay where they were
+    synced = [start[c.file] + c.tin for c, _ in before if c.file in start]
+    first = min(synced, default=0.0)
+    return [(c, start[c.file] + c.tin - first if c.file in start else at) for c, at in before]
 
 
 def _rate(fps: float) -> Tuple[int, bool]:
@@ -720,6 +726,7 @@ class Session:
     def _reset(self) -> None:
         self.plan, self.phase, self.progress, self.message = None, "", 0.0, ""
         self.eta: Optional[float] = None
+        self.edit: Optional[dict] = None        # the multicam edit made from this sync
 
     @property
     def running(self) -> bool:
@@ -976,6 +983,7 @@ class Session:
                 return out                      # nothing on the timeline changed
             media, cuts = self._layout()
             out.update(_timeline(self.paths, media, cuts, self.plan))
+            out["cameras"] = len(self._cameras()[1]) if self.phase == "done" else 0
             out["problems"] = [{"file": i, "name": os.path.basename(p), "detail": self.bad[p]}
                                for i, p in enumerate(self.paths) if p in self.bad]
             for clip in out["clips"]:
@@ -991,10 +999,12 @@ class Session:
         plan = self.plan if self.plan and [m.path for m in self.plan.media] == [m.path for m in media] else None
         return media, _spots(cuts, plan)
 
-    def preview_audio(self, at: float, seconds: float = 15.0) -> bytes:
-        """A stereo WAV of the timeline from ``at``: recordings on the left, camera sound on the right.
+    def preview_audio(self, at: float, seconds: float = 15.0, program: bool = False) -> bytes:
+        """A stereo WAV of the timeline from ``at``.
 
-        Files that are in sync sound like one; files that aren't are heard as an echo.
+        Normally recordings are on the left and camera sound on the right: files that are in sync sound
+        like one, files that aren't are heard as an echo. With ``program`` it is the sound of the
+        multicam edit: the recordings, or the camera on screen when there are none.
         """
         import io
         import wave
@@ -1002,23 +1012,37 @@ class Session:
         with self._lock:
             media, spots = self._placed()
             sounds = {i: self._cache[m.path][1] for i, m in enumerate(media) if m.path in self._cache}
+            _, cameras = self._cameras() if program else (media, [])
+            shots = (self.edit or {}).get("shots", [])
         mix = np.zeros((max(1, int(seconds * RATE)), 2), dtype=np.float32)
-        both = len({m.has_video for m in media}) < 2       # only one kind: play it in both ears
+        recorded = any(not m.has_video for m in media)
+        both = program or len({m.has_video for m in media}) < 2       # only one kind: play it in both ears
         for cut, start in spots:
-            lo, hi = max(at, start), min(at + seconds, start + cut.tout - cut.tin)
-            if hi <= lo or not cut.akey or cut.file not in sounds:
+            end = start + cut.tout - cut.tin
+            ranges = [(max(at, start), min(at + seconds, end))]
+            if program:
+                if recorded == media[cut.file].has_video:
+                    continue                    # recordings carry the edit; with none, the cameras do
+                if not recorded:
+                    names = {id(c): name for name, clips in cameras for c, _, _ in clips}
+                    live = [s for s in shots if cameras and names.get(id(cut)) == cameras[s["cam"]][0]]
+                    ranges = [(max(lo, s["start"]), min(hi, s["end"])) for lo, hi in ranges for s in live]
+            if not cut.akey or cut.file not in sounds:
                 continue
-            sound = sounds[cut.file]
-            key = media[cut.file].path + "\0level"
-            if key not in self._cache:          # bring every file to a similar loudness
-                self._cache[key] = min(20.0, 0.1 / (float(np.sqrt(np.mean(np.square(sound)))) + 1e-6))
-            src = int((cut.tin + lo - start) * RATE)
-            out = int((lo - at) * RATE)
-            n = min(int((hi - lo) * RATE), len(sound) - src, len(mix) - out)
-            if n <= 0:
-                continue
-            side = slice(None) if both else (slice(1, 2) if media[cut.file].has_video else slice(0, 1))
-            mix[out:out + n, side] += (sound[src:src + n] * self._cache[key])[:, None]
+            for lo, hi in ranges:
+                if hi <= lo:
+                    continue
+                sound = sounds[cut.file]
+                key = media[cut.file].path + "\0level"
+                if key not in self._cache:          # bring every file to a similar loudness
+                    self._cache[key] = min(20.0, 0.1 / (float(np.sqrt(np.mean(np.square(sound)))) + 1e-6))
+                src = int((cut.tin + lo - start) * RATE)
+                out = int((lo - at) * RATE)
+                n = min(int((hi - lo) * RATE), len(sound) - src, len(mix) - out)
+                if n <= 0:
+                    continue
+                side = slice(None) if both else (slice(1, 2) if media[cut.file].has_video else slice(0, 1))
+                mix[out:out + n, side] += (sound[src:src + n] * self._cache[key])[:, None]
         data = io.BytesIO()
         with wave.open(data, "wb") as wav:
             wav.setnchannels(2)
@@ -1036,20 +1060,121 @@ class Session:
         if not showing:
             return []
 
-        def grab(item):
-            m, t = item
-            cmd = [self.ffmpeg, "-v", "error", "-nostdin", "-ss", f"{t:.3f}", "-an", "-sn", "-dn", "-i", m.path,
-                   "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "6", "-f", "image2pipe", "-c:v", "mjpeg", "-"]
-            try:
-                image = subprocess.run(cmd, capture_output=True, timeout=60, creationflags=_FLAGS).stdout
-            except (OSError, subprocess.SubprocessError):
-                image = b""
-            return {"name": m.name, "image": image}
-
         with ThreadPoolExecutor(WORKERS) as pool:
-            return list(pool.map(grab, showing))
+            return [{"name": m.name, "image": image}
+                    for (m, _), image in zip(showing, pool.map(lambda item: self._still(*item), showing))]
 
-    def save_xml(self, target: str) -> str:
+    def _still(self, m: Media, t: float, width: int = 320) -> bytes:
+        cmd = [self.ffmpeg, "-v", "error", "-nostdin", "-ss", f"{max(0.0, t):.3f}", "-an", "-sn", "-dn", "-i", m.path,
+               "-frames:v", "1", "-vf", f"scale={width}:-2", "-q:v", "6", "-f", "image2pipe", "-c:v", "mjpeg", "-"]
+        try:
+            return subprocess.run(cmd, capture_output=True, timeout=60, creationflags=_FLAGS).stdout
+        except (OSError, subprocess.SubprocessError):
+            return b""
+
+    # -- multicam
+
+    def _cameras(self) -> Tuple[List[Media], List[Tuple[str, list]]]:
+        """The synced cameras, "Cam 01"... each with its clips as (cut, position on the timeline, media)."""
+        media, cuts = self._layout()
+        plan = self.plan
+        if not plan or [m.path for m in plan.media] != [m.path for m in media]:
+            return media, []
+        matched = {p.index for p in plan.placements if p.matched}
+        groups: Dict[str, list] = {}
+        for cut, at in arrange(plan, cuts):
+            m = media[cut.file]
+            if cut.vkey and m.has_video and cut.file in matched and m.path in self._cache:
+                groups.setdefault(cut.vkey, []).append((cut, at, m))
+        keys = sorted(groups, key=lambda k: _natural(str(k)))
+        cameras = [(f"Cam {n:02d}", groups[k]) for n, k in enumerate(keys, 1)]
+        return media, cameras if len(cameras) >= 2 else []
+
+    def multicam_edit(self, style: str = "speaker", pace: float = 0.5, wide: str = "") -> dict:
+        """Choose which camera to show when. ``wide`` is the name of a camera used when nobody talks."""
+        with self._lock:
+            media, cameras = self._cameras()
+            if not cameras:
+                raise SyncError("Multicam needs at least two cameras that were synced.")
+            fps = (self.imported or {}).get("fps") or sequence_fps(media)
+            built = [multicam.Camera(name, [multicam.Piece(at, cut.tin, cut.tout - cut.tin, self._cache[m.path][1])
+                                            for cut, at, m in clips]) for name, clips in cameras]
+            names = [name for name, _ in cameras]
+        style = style if style in multicam.STYLES else "speaker"
+        shots = multicam.edit(built, RATE, fps, style, float(pace), names.index(wide) if wide in names else None)
+        with self._lock:
+            self.edit = {"style": style, "pace": float(pace), "wide": wide if wide in names else "",
+                         "shots": [{"start": s.start, "end": s.end, "cam": s.camera} for s in shots]}
+        return self.multicam_state()
+
+    def multicam_state(self) -> dict:
+        with self._lock:
+            _, cameras = self._cameras()
+            names = [name for name, _ in cameras]
+            out = {"ready": bool(cameras), "cams": names, "shots": [], "settings": {}}
+            if self.edit and cameras:
+                shots = self.edit["shots"]
+                out.update(shots=shots, settings={k: self.edit[k] for k in ("style", "pace", "wide")},
+                           cuts=max(0, len(shots) - 1),
+                           average=(sum(s["end"] - s["start"] for s in shots) / len(shots)) if shots else 0.0)
+            return out
+
+    def multicam_swap(self, index: int) -> dict:
+        """Show the next camera that was recording during this whole shot."""
+        with self._lock:
+            _, cameras = self._cameras()
+            if not self.edit or not cameras or not 0 <= index < len(self.edit["shots"]):
+                return self.multicam_state()
+            shots = self.edit["shots"]
+            shot = shots[index]
+
+            def covers(clips) -> bool:
+                return any(at <= shot["start"] + 0.01 and at + cut.tout - cut.tin >= shot["end"] - 0.01
+                           for cut, at, _ in clips)
+            for step in range(1, len(cameras)):
+                option = (shot["cam"] + step) % len(cameras)
+                if covers(cameras[option][1]):
+                    shot["cam"] = option
+                    break
+            merged: List[dict] = []
+            for s in shots:
+                if merged and merged[-1]["cam"] == s["cam"] and abs(merged[-1]["end"] - s["start"]) < 1e-6:
+                    merged[-1]["end"] = s["end"]
+                else:
+                    merged.append(s)
+            self.edit["shots"] = merged
+        return self.multicam_state()
+
+    def _program(self, media: List[Media], cameras: list) -> List[Cut]:
+        """The finished edit as pieces of the camera files, on one extra picture track."""
+        cuts = []
+        for shot in (self.edit or {}).get("shots", []):
+            clips = cameras[shot["cam"]][1]
+            overlap = lambda c: min(c[1] + c[0].tout - c[0].tin, shot["end"]) - max(c[1], shot["start"])  # noqa: E731
+            cut, at, m = max(clips, key=overlap)
+            lo = max(shot["start"], at)
+            hi = min(shot["end"], at + cut.tout - cut.tin)
+            if hi > lo:
+                cuts.append(Cut(cut.file, cut.tin + lo - at, cut.tin + hi - at, PROGRAM, None))
+        return cuts
+
+    def multicam_frames(self, at: float) -> List[dict]:
+        """A small picture from every camera that is recording at ``at``; the one in the edit is marked."""
+        with self._lock:
+            _, cameras = self._cameras()
+            shots = (self.edit or {}).get("shots", [])
+            live = next((s["cam"] for s in shots if s["start"] <= at < s["end"]), -1)
+            showing = []
+            for number, (name, clips) in enumerate(cameras):
+                for cut, start, m in clips:
+                    if start <= at < start + cut.tout - cut.tin:
+                        showing.append((number == live, name, m, cut.tin + at - start))
+                        break
+        with ThreadPoolExecutor(WORKERS) as pool:
+            images = list(pool.map(lambda item: self._still(item[2], item[3], 360), showing))
+        return [{"name": name, "image": image, "active": active} for (active, name, _, _), image in zip(showing, images)]
+
+    def save_xml(self, target: str, multicam_edit: bool = False) -> str:
         if not self.plan:
             raise SyncError("Sync the files first.")
         if not target.lower().endswith(".xml"):
@@ -1059,6 +1184,10 @@ class Session:
             raise SyncError("The files changed. Sync them again first.")
         seq = self.imported or {}
         name = f"{seq['name']} (synced)" if seq else Path(target).stem
+        if multicam_edit:
+            if not self.edit:
+                raise SyncError("Make the multicam edit first.")
+            cuts = cuts + self._program(media, self._cameras()[1])
         try:
             Path(target).write_text(to_xml(self.plan, name, cuts, seq.get("fps", 0.0),
                                            (seq.get("width", 0), seq.get("height", 0))), encoding="utf-8")
