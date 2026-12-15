@@ -323,7 +323,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:28px auto 0;ma
     <div class="row"><span>Follow KAUSHAN</span><button class="btn" id="fb">Facebook</button></div>
   </div>
   </section>
-<footer>EdyBuddy <b>Beta</b> · by KAUSHAN<br>Download videos and music from YouTube, Instagram, Pinterest, Facebook and TikTok, sync clips with audio, make files Premiere Pro can open, clean hidden file info, and split songs into vocals and music. All on your own computer.<br>Download only content you have the right to use.</footer>
+<footer>EdyBuddy · by KAUSHAN<br>Download videos and music from YouTube, Instagram, Pinterest, Facebook and TikTok, sync clips with audio, make files Premiere Pro can open, clean hidden file info, and split songs into vocals and music. All on your own computer.<br>Download only content you have the right to use.</footer>
 </main>
 
 <script>
@@ -481,7 +481,7 @@ async function poll(){
 // ---- wiring
 async function init(){
   boot = await api().boot(); settings = boot.settings;
-  $('version').textContent = boot.version + ' Beta';
+  $('version').textContent = boot.version;
   $('splitcard').hidden = !boot.split;
   showSettings(); setKind(settings.default_kind);
   if(!boot.ffmpeg) say('FFmpeg wasn’t found, so conversion to MP3 and Premiere formats is unavailable.', true);

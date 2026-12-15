@@ -1,4 +1,4 @@
 EdyBuddy
 Publisher: KAUSHAN
-Version: 3.8.4
+Version: 3.8.5
 Includes GitHub Actions native installer build workflow.

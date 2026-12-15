@@ -275,5 +275,5 @@ jobs:
           fi
           ls -l release-files
           gh release create "v$VERSION" release-files/* --target "$GITHUB_SHA" --latest \
-            --title "EdyBuddy $VERSION Beta" \
+            --title "EdyBuddy $VERSION" \
             --notes-file RELEASE_NOTES.md
