@@ -1,11 +1,8 @@
 This is a beta version.
 
-New: **Multicam Buddy**. When your files are synced, press "Multicam Buddy ▸" in Sync Buddy and the app makes the multicam edit for you:
-- It cuts to whoever is talking, or switches on a beat, with a Calm to Fast slider and an optional wide shot
-- Preview every camera, see which one is on air, and click a shot to switch its camera
-- Export the edit as XML: your cameras stay below, the finished edit is the top video track in Premiere
+Fix: "Check for updates" and "Update now" now work on Mac (they said "Couldn't reach the update server"). If you are on 3.8.3 or older, install this version once by hand from the .dmg; after that, updates work inside the app.
 
-Also: clips that don't find a match now stay where they were, in their clip order.
+Also in 3.8.3: Multicam Buddy (auto multicam edit after Sync Buddy) and unmatched clips staying in their place.
 
 Windows: run the Setup.exe. Mac: open the .dmg and drag to Applications. The .zip files are used by in-app updates.
 Builds are unsigned: see the README for the first-launch warning.
