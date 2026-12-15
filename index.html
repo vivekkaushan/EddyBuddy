@@ -7,7 +7,7 @@
 <meta name="description" content="Free YouTube, Instagram, Pinterest, Facebook and TikTok downloader for Windows and Mac. Videos open straight in Adobe Premiere Pro.">
 <meta property="og:title" content="EdyBuddy">
 <meta property="og:description" content="Download. Drop in. Edit. Free for Windows and Mac.">
-<meta property="og:image" content="https://vivekkaushan.github.io/K-Downloader/icon.png">
+<meta property="og:image" content="https://vivekkaushan.github.io/EddyBuddy/icon.png">
 <link rel="icon" href="icon.png">
 <style>
 :root{--bg:#fff;--alt:#f5f5f7;--card:#fff;--text:#1d1d1f;--muted:#6e6e73;--line:rgba(0,0,0,.1);--blue:#0071e3;--link:#0066cc;--nav:rgba(255,255,255,.75)}
@@ -110,11 +110,11 @@ nav a.plain.on{color:var(--text)}
   <p class="sub">Free. No account and no ads.</p>
   <div class="grid">
     <div class="card" id="win"><h3>Windows</h3><p>Windows 10 or 11, 64-bit</p>
-      <a class="btn" href="https://github.com/vivekkaushan/K-Downloader/releases/latest/download/EdyBuddy-Windows-Setup.exe">Download for Windows</a></div>
+      <a class="btn" href="https://github.com/vivekkaushan/EddyBuddy/releases/latest/download/EdyBuddy-Windows-Setup.exe">Download for Windows</a></div>
     <div class="card" id="arm"><h3>Mac, Apple chip</h3><p>M1, M2, M3, M4 or newer</p>
-      <a class="btn" href="https://github.com/vivekkaushan/K-Downloader/releases/latest/download/EdyBuddy-macOS-Apple-Silicon.dmg">Download for Mac</a></div>
+      <a class="btn" href="https://github.com/vivekkaushan/EddyBuddy/releases/latest/download/EdyBuddy-macOS-Apple-Silicon.dmg">Download for Mac</a></div>
     <div class="card" id="intel"><h3>Mac, Intel</h3><p>Older Macs with an Intel processor</p>
-      <a class="btn" href="https://github.com/vivekkaushan/K-Downloader/releases/latest/download/EdyBuddy-macOS-Intel.dmg">Download for Intel Mac</a></div>
+      <a class="btn" href="https://github.com/vivekkaushan/EddyBuddy/releases/latest/download/EdyBuddy-macOS-Intel.dmg">Download for Intel Mac</a></div>
   </div>
   <p class="small">Not sure which Mac you have? Open the Apple menu → About This Mac.</p>
 </div></section>
@@ -165,7 +165,7 @@ function show(names){
     const ready = !names || names.includes(url.split('/').pop());
     a.textContent = ready ? label : 'Available shortly';
     a.classList.toggle('wait', !ready);
-    if(ready) a.href = names ? url : 'https://github.com/vivekkaushan/K-Downloader/releases';
+    if(ready) a.href = names ? url : 'https://github.com/vivekkaushan/EddyBuddy/releases';
     else a.removeAttribute('href');
   }
   if(!id) return;
@@ -174,7 +174,7 @@ function show(names){
   main.classList.toggle('wait', mine.classList.contains('wait'));
   if(mine.hasAttribute('href')) main.href = mine.href; else main.removeAttribute('href');
 }
-fetch('https://api.github.com/repos/vivekkaushan/K-Downloader/releases/latest')
+fetch('https://api.github.com/repos/vivekkaushan/EddyBuddy/releases/latest')
   .then(r => r.ok ? r.json() : Promise.reject())
   .then(release => show(release.assets.map(f => f.name)))
   .catch(() => show(null));
