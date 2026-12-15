@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import dataclasses
+import json
 import logging
 import os
 import sys
@@ -200,6 +201,27 @@ class Api:
         kinds = ";".join(f"*.{e}" for e in syncer.EXTENSIONS)
         self._sync.add(self._dialog("OPEN", allow_multiple=True, file_types=(f"Video and audio ({kinds})",)) or [])
 
+    def sync_add_folder(self) -> None:
+        picked = self._dialog("FOLDER")
+        if picked:
+            self._sync.add([picked] if isinstance(picked, str) else list(picked))
+
+    def _sync_drop(self, event: dict) -> None:
+        """Files or folders dropped onto the Sync tab."""
+        files = (event.get("dataTransfer") or {}).get("files") or []
+        paths = [f["pywebviewFullPath"] for f in files if f.get("pywebviewFullPath")]
+        if not paths or not self._window.evaluate_js("syncOpen()"):
+            return
+        try:
+            if len(paths) == 1 and paths[0].lower().endswith(".xml"):
+                self._sync.load_xml(paths[0])
+            else:
+                self._sync.add(paths)
+        except syncer.SyncError as exc:
+            self._window.evaluate_js(f"syncSay({json.dumps(str(exc))}, true)")
+            return
+        self._window.evaluate_js("followSync()")
+
     def sync_import(self) -> dict:
         picked = self._dialog("OPEN", file_types=("Premiere sequence (*.xml)",))
         if not picked:
@@ -221,6 +243,13 @@ class Api:
 
     def sync_cancel(self) -> None:
         self._sync.cancel()
+
+    def sync_preview_audio(self, at: float, seconds: float) -> str:
+        return base64.b64encode(self._sync.preview_audio(float(at), min(30.0, float(seconds)))).decode("ascii")
+
+    def sync_preview_frames(self, at: float) -> list:
+        return [{"name": f["name"], "image": base64.b64encode(f["image"]).decode("ascii")}
+                for f in self._sync.preview_frames(float(at))]
 
     def sync_export(self) -> dict:
         if not self._sync.plan:
@@ -384,8 +413,13 @@ def run() -> None:
     api._window = webview.create_window(
         APP_NAME, url=str(page_path()), js_api=api, width=940, height=740, min_size=(720, 560),
         background_color="#000000" if dark else "#F5F5F7")
+    def listen_for_drops() -> None:
+        # only Python is told the full path of a dropped file
+        from webview.dom import DOMEventHandler
+        api._window.dom.document.events.drop += DOMEventHandler(api._sync_drop, True, True)
+
     try:
-        webview.start()
+        webview.start(listen_for_drops)
     finally:
         api._manager.shutdown()
 

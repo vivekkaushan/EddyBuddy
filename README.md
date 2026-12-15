@@ -18,7 +18,7 @@ Install once. After that the app tells you when there is a new version and **upd
 
 The app isn't code-signed (that needs paid developer accounts), so your system warns you once:
 
-- **Auto Sync (beta):** line up camera clips and audio recordings by their sound (or an XML sequence from Premiere Pro) and export an XML timeline for Premiere.
+- **Auto Sync (beta):** line up camera clips and audio recordings by their sound (or an XML sequence from Premiere Pro) and export an XML timeline for Premiere. Drop in files or folders (4K and 8K included, only the sound is read) and play the result back to check it.
 - **Windows:** choose **More info → Run anyway**.
 - **Mac:** open the app, then go to **System Settings → Privacy & Security → Open Anyway**.
 

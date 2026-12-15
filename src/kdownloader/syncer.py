@@ -14,6 +14,7 @@ import re
 import subprocess
 import threading
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
@@ -32,6 +33,8 @@ MIN_SCORE = 5.0             # peak strength, in "standard deviations" of chance
 MIN_RATIO = 1.25            # how far the best position must stand above the next best
 MAX_SECONDS = 4 * 3600
 GAP = 5.0                   # seconds between unrelated groups on the timeline
+
+WORKERS = max(1, min(4, os.cpu_count() or 1))   # files read, or pairs matched, at once
 
 _FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -103,6 +106,23 @@ class Plan:
 
 # -- reading files --------------------------------------------------------------
 
+def gather(paths) -> List[str]:
+    """The media files in ``paths``: folders are searched, hidden files are left out."""
+    def wanted(name: str) -> bool:
+        # "._name" files are the macOS leftovers found on camera cards and external drives
+        return not name.startswith(".") and name.rsplit(".", 1)[-1].lower() in EXTENSIONS
+
+    found: List[str] = []
+    for path in paths:
+        path = os.path.normpath(path)
+        if os.path.isdir(path):
+            for folder, folders, names in os.walk(path):
+                folders[:] = sorted(f for f in folders if not f.startswith("."))
+                found += [os.path.join(folder, n) for n in sorted(names, key=str.lower) if wanted(n)]
+        elif wanted(os.path.basename(path)):
+            found.append(path)
+    return list(dict.fromkeys(found))
+
 def read_info(ffmpeg: str, path: str) -> Media:
     try:
         out = subprocess.run([ffmpeg, "-hide_banner", "-i", path], capture_output=True, text=True,
@@ -129,7 +149,8 @@ def read_info(ffmpeg: str, path: str) -> Media:
 
 def load_sound(ffmpeg: str, path: str):
     import numpy as np
-    cmd = [ffmpeg, "-v", "error", "-i", path, "-map", "0:a:0", "-ac", "1", "-ar", str(RATE),
+    # -vn before -i: don't even read the picture, which is nearly all of a 4K or 8K file
+    cmd = [ffmpeg, "-v", "error", "-vn", "-sn", "-dn", "-i", path, "-map", "0:a:0", "-ac", "1", "-ar", str(RATE),
            # keep the sound on the same clock as the picture if it starts late
            "-af", "aresample=async=1:first_pts=0", "-f", "f32le", "-"]
     try:
@@ -162,16 +183,36 @@ def features(sound):
     return onset.astype(np.float32)
 
 
-def find_offset(a, b) -> Optional[Tuple[float, float]]:
+def _fft_size(n: int) -> int:
+    """The smallest length of at least ``n`` with only 2, 3 and 5 as factors: quick to transform."""
+    best = 1 << max(0, n - 1).bit_length()
+    five = 1
+    while five < best:
+        three = five
+        while three < best:
+            size = three
+            while size < n:
+                size *= 2
+            best = min(best, size)
+            three *= 3
+        five *= 5
+    return best
+
+
+def spectrum(feats, size: int):
+    import numpy as np
+    return np.fft.rfft(feats, size, axis=0)
+
+
+def find_offset(a, b, transform: Callable = None) -> Optional[Tuple[float, float]]:
     """(seconds b starts after a, score), or None when they don't clearly match."""
     import numpy as np
     need = int(min(MIN_OVERLAP * FPS, 0.8 * min(len(a), len(b))))
     if need < 50:
         return None
-    size = 1
-    while size < len(a) + len(b):
-        size *= 2
-    spec = np.fft.rfft(a, size, axis=0) * np.conj(np.fft.rfft(b, size, axis=0))
+    size = _fft_size(len(a) + len(b))
+    transform = transform or spectrum
+    spec = transform(a, size) * np.conj(transform(b, size))
     corr = np.fft.irfft(spec.sum(axis=1), size)
     lags = np.arange(-(len(b) - 1), len(a))
     corr = corr[lags % size]
@@ -224,9 +265,9 @@ def refine(a, b, offset: float, window: float = 20.0, at: Optional[float] = None
     return (shift - (k + frac - reach)) / RATE
 
 
-def match_pair(sa, sb, fa, fb) -> Optional[Tuple[float, float, float]]:
+def match_pair(sa, sb, fa, fb, transform: Callable = None) -> Optional[Tuple[float, float, float]]:
     """(offset, score, drift) of sound b against sound a."""
-    found = find_offset(fa, fb)
+    found = find_offset(fa, fb, transform)
     if not found:
         return None
     offset, score = found
@@ -293,24 +334,67 @@ def analyse(ffmpeg: str, paths: List[str], progress: Callable[[float, str], None
     if len(paths) < 2:
         raise SyncError("Add at least two files: clips, audio recordings, or both.")
     cache = cache if cache is not None else {}
-    media, sounds, feats = [], [], []
-    for n, path in enumerate(paths):
+
+    def read(path):
         check()
-        progress(0.6 * n / len(paths), f"Listening to {os.path.basename(path)}")
         if path not in cache:
             cache[path] = (read_info(ffmpeg, path), load_sound(ffmpeg, path))
-        info, sound = cache[path]
-        media.append(info)
-        sounds.append(sound)
-        feats.append(features(sound))
-    pairs = [(i, j) for i in range(len(paths)) for j in range(i + 1, len(paths))]
-    matches = []
-    for n, (i, j) in enumerate(pairs):
-        check()
-        progress(0.6 + 0.4 * n / len(pairs), "Matching")
-        found = match_pair(sounds[i], sounds[j], feats[i], feats[j])
-        if found:
-            matches.append(Match(i, j, *found))
+        key = path + "\0features"
+        if key not in cache:
+            cache[key] = features(cache[path][1])
+        return cache[path] + (cache[key],)
+
+    with ThreadPoolExecutor(WORKERS) as pool:
+        jobs = [pool.submit(read, path) for path in paths]
+        for n, job in enumerate(as_completed(jobs)):
+            job.result()
+            progress(0.6 * (n + 1) / len(paths), "Listening to your files")
+        media, sounds, feats = (list(column) for column in zip(*(job.result() for job in jobs)))
+
+        # A recording is used in many pairs, so its transform is kept; clips are done on the fly.
+        kept = {id(f) for f, m in zip(feats, media) if not m.has_video}
+        transforms: dict = {}
+
+        def transform(f, size):
+            if id(f) not in kept:
+                return spectrum(f, size)
+            if (id(f), size) not in transforms:
+                transforms[id(f), size] = spectrum(f, size)
+            return transforms[id(f), size]
+
+        group = list(range(len(paths)))
+
+        def root(i):
+            while group[i] != i:
+                group[i] = group[group[i]]
+                i = group[i]
+            return i
+
+        def match(pair):
+            i, j = pair
+            check()
+            return pair, match_pair(sounds[i], sounds[j], feats[i], feats[j], transform)
+
+        pairs = [(i, j) for i in range(len(paths)) for j in range(i + 1, len(paths))]
+        # everything against the recordings first: that usually connects every clip
+        first = [(i, j) for i, j in pairs if not (media[i].has_video and media[j].has_video)]
+        rest = [(i, j) for i, j in pairs if media[i].has_video and media[j].has_video]
+        matches, done = [], 0
+        for stage in (first, rest):
+            waiting = list(stage)
+            while waiting:
+                check()
+                if stage is rest:       # already on the same timeline: nothing to learn
+                    before = len(waiting)
+                    waiting = [(i, j) for i, j in waiting if root(i) != root(j)]
+                    done += before - len(waiting)
+                batch, waiting = waiting[:WORKERS], waiting[WORKERS:]
+                for (i, j), found in pool.map(match, batch):
+                    done += 1
+                    if found:
+                        matches.append(Match(i, j, *found))
+                        group[root(i)] = root(j)
+                progress(0.6 + 0.4 * done / len(pairs), "Matching")
     return Plan(media, place(media, matches), matches)
 
 
@@ -457,10 +541,9 @@ def to_xml(plan: Plan, name: str = "EdyBuddy sync", cuts: Optional[List[Cut]] = 
             audio_items.append(((1 if plan.media[cut.file].has_video else 0, cut.akey), start, end, n))
     video_lanes = _lanes(video_items)
     channels_of = [max(1, min(2, plan.media[c.file].channels)) for c in cuts]
-    audio_lanes = []                            # (lane, channel number)
-    for lane in _lanes(audio_items):
-        channels = max(channels_of[n] for _, _, n in lane)
-        audio_lanes.extend((lane, c + 1) for c in range(channels))
+    # Premiere writes each stereo track as a pair of XML tracks, one per channel. Without that
+    # pairing it brings a stereo recording back as two separate mono clips.
+    audio_lanes = [(lane, channel) for lane in _lanes(audio_items) for channel in (1, 2)]
 
     ids: Dict[Tuple[str, int, int], Tuple[str, int, int]] = {}   # (kind, cut, channel) -> (id, track, clip)
     for t, lane in enumerate(video_lanes, 1):
@@ -477,11 +560,15 @@ def to_xml(plan: Plan, name: str = "EdyBuddy sync", cuts: Optional[List[Cut]] = 
             f"<clipindex>{clip}</clipindex></link>"
             for (kind, n, _), (cid, track, clip) in ids.items() if n == cut_number)
 
-    def clip(cid: str, n: int, start: int, end: int, extra: str, enabled: bool = True) -> str:
+    def clip(cid: str, n: int, start: int, end: int, extra: str, enabled: bool = True,
+             channel_type: str = "") -> str:
         cut = cuts[n]
         m = plan.media[cut.file]
         tin = frames(cut.tin)
-        return (f'<clipitem id="{cid}"><name>{escape(m.name)}</name><enabled>{"TRUE" if enabled else "FALSE"}</enabled>'
+        kind = f' premiereChannelType="{channel_type}"' if channel_type else ""
+        # one master clip per file, so the Project panel lists each file once
+        return (f'<clipitem id="{cid}"{kind}><masterclipid>masterclip-{cut.file}</masterclipid>'
+                f'<name>{escape(m.name)}</name><enabled>{"TRUE" if enabled else "FALSE"}</enabled>'
                 f"<duration>{frames(m.duration)}</duration>{rate}<start>{start}</start><end>{end}</end>"
                 f"<in>{tin}</in><out>{tin + end - start}</out>{file_tag(cut.file)}{extra}{links(n)}</clipitem>")
 
@@ -498,15 +585,20 @@ def to_xml(plan: Plan, name: str = "EdyBuddy sync", cuts: Optional[List[Cut]] = 
             # camera sound is switched off where a proper recording covers it
             enabled = not (plan.media[cuts[n].file].has_video and place_.matched and place_.group in recorded)
             source = f"<sourcetrack><mediatype>audio</mediatype><trackindex>{channel}</trackindex></sourcetrack>"
-            body += clip(f"a-{n}-{channel}", n, s, e, source, enabled)
-        audio_tracks += f"<track>{body}</track>"
+            body += clip(f"a-{n}-{channel}", n, s, e, source, enabled, "stereo" if channels_of[n] == 2 else "mono")
+        audio_tracks += (f'<track currentExplodedTrackIndex="{channel - 1}" totalExplodedTrackCount="2" '
+                         f'premiereTrackType="Stereo">{body}<outputchannelindex>{channel}</outputchannelindex></track>')
+    outputs = "".join(f"<group><index>{c}</index><numchannels>1</numchannels><downmix>0</downmix>"
+                      f"<channel><index>{c}</index></channel></group>" for c in (1, 2))
     total = max((e for _, _, e, _ in video_items + audio_items), default=0)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="4">'
             f'<sequence id="sequence-1"><name>{escape(name)}</name><duration>{total}</duration>{rate}<media>'
             f"<video><format><samplecharacteristics>{rate}<width>{width}</width><height>{height}</height>"
             f"<pixelaspectratio>square</pixelaspectratio></samplecharacteristics></format>{video_tracks}</video>"
-            "<audio><format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate>"
-            f"</samplecharacteristics></format>{audio_tracks}</audio></media></sequence></xmeml>\n")
+            "<audio><numOutputChannels>2</numOutputChannels>"
+            "<format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate>"
+            f"</samplecharacteristics></format><outputs>{outputs}</outputs>{audio_tracks}</audio>"
+            "</media></sequence></xmeml>\n")
 
 
 # -- one sync job, as the app's Sync tab sees it --------------------------------
@@ -557,7 +649,7 @@ class Session:
         with self._lock:
             if self.running:
                 return
-            new = [p for p in paths if p not in self.paths and p.rsplit(".", 1)[-1].lower() in EXTENSIONS]
+            new = [p for p in gather(paths) if p not in self.paths]
             if not new:
                 return
             self.paths += new
@@ -583,7 +675,8 @@ class Session:
             if not self.running and 0 <= index < len(self.paths):
                 gone = self.paths.pop(index)
                 self.bad.pop(gone, None)
-                self._cache.pop(gone, None)
+                for key in (gone, gone + "\0peaks", gone + "\0features", gone + "\0level"):
+                    self._cache.pop(key, None)
                 self.revision += 1
                 self._reset()
 
@@ -603,34 +696,41 @@ class Session:
             self._reader.start()
 
     def _read(self) -> None:
-        while True:
-            with self._lock:
-                path = self._pending()
-                if path is None:
-                    self._reader = None
-                    return
-            try:
-                if not self.ffmpeg:
-                    raise SyncError("FFmpeg wasn't found.")
-                found = (read_info(self.ffmpeg, path), load_sound(self.ffmpeg, path))
-                outline = peaks(found[1])
-            except SyncError as exc:
-                problem = str(exc).replace(os.path.basename(path), "").strip(" .")
+        """Read the waiting files, a few at a time."""
+        with ThreadPoolExecutor(WORKERS) as pool:
+            while True:
                 with self._lock:
-                    self.bad[path] = problem[:1].upper() + problem[1:]
-                    self.revision += 1
-                continue
-            except Exception:
-                logging.getLogger(__name__).exception("Couldn't read %s", path)
-                with self._lock:
-                    self.bad[path] = "Couldn't read this file"
-                    self.revision += 1
-                continue
+                    waiting = [p for p in self.paths if p not in self._cache and p not in self.bad][:WORKERS]
+                    if not waiting:
+                        self._reader = None
+                        return
+                for job in as_completed([pool.submit(self._read_one, p) for p in waiting]):
+                    job.result()
+
+    def _read_one(self, path: str) -> None:
+        try:
+            if not self.ffmpeg:
+                raise SyncError("FFmpeg wasn't found.")
+            found = (read_info(self.ffmpeg, path), load_sound(self.ffmpeg, path))
+            outline, feats = peaks(found[1]), features(found[1])
+        except SyncError as exc:
+            problem = str(exc).replace(os.path.basename(path), "").strip(" .")
             with self._lock:
-                if path in self.paths:
-                    self._cache[path] = found
-                    self._cache[path + "\0peaks"] = outline
-                    self.revision += 1
+                self.bad[path] = problem[:1].upper() + problem[1:]
+                self.revision += 1
+            return
+        except Exception:
+            logging.getLogger(__name__).exception("Couldn't read %s", path)
+            with self._lock:
+                self.bad[path] = "Couldn't read this file"
+                self.revision += 1
+            return
+        with self._lock:
+            if path in self.paths:
+                self._cache[path] = found
+                self._cache[path + "\0peaks"] = outline
+                self._cache[path + "\0features"] = feats
+                self.revision += 1
 
     # -- syncing
 
@@ -705,7 +805,8 @@ class Session:
         with self._lock:
             out = {"phase": self.phase, "progress": self.progress, "message": self.message,
                    "revision": self.revision, "reading": self._pending() is not None,
-                   "files": len(self.paths), "sequence": (self.imported or {}).get("name", "")}
+                   "files": len(self.paths), "sequence": (self.imported or {}).get("name", ""),
+                   "read": sum(p in self._cache or p in self.bad for p in self.paths)}
             if revision == self.revision:
                 return out                      # nothing on the timeline changed
             media, cuts = self._layout()
@@ -717,6 +818,71 @@ class Session:
                 clip["file"] = self.paths.index(path)
                 clip["peaks"] = self._cache.get(path + "\0peaks", [])
             return out
+
+    # -- playing it back
+
+    def _placed(self) -> Tuple[List[Media], List[Tuple[Cut, float]]]:
+        media, cuts = self._layout()
+        plan = self.plan if self.plan and [m.path for m in self.plan.media] == [m.path for m in media] else None
+        return media, _spots(cuts, plan)
+
+    def preview_audio(self, at: float, seconds: float = 15.0) -> bytes:
+        """A stereo WAV of the timeline from ``at``: recordings on the left, camera sound on the right.
+
+        Files that are in sync sound like one; files that aren't are heard as an echo.
+        """
+        import io
+        import wave
+        import numpy as np
+        with self._lock:
+            media, spots = self._placed()
+            sounds = {i: self._cache[m.path][1] for i, m in enumerate(media)}
+        mix = np.zeros((max(1, int(seconds * RATE)), 2), dtype=np.float32)
+        both = len({m.has_video for m in media}) < 2       # only one kind: play it in both ears
+        for cut, start in spots:
+            lo, hi = max(at, start), min(at + seconds, start + cut.tout - cut.tin)
+            if hi <= lo or not cut.akey:
+                continue
+            sound = sounds[cut.file]
+            key = media[cut.file].path + "\0level"
+            if key not in self._cache:          # bring every file to a similar loudness
+                self._cache[key] = min(20.0, 0.1 / (float(np.sqrt(np.mean(np.square(sound)))) + 1e-6))
+            src = int((cut.tin + lo - start) * RATE)
+            out = int((lo - at) * RATE)
+            n = min(int((hi - lo) * RATE), len(sound) - src, len(mix) - out)
+            if n <= 0:
+                continue
+            side = slice(None) if both else (slice(1, 2) if media[cut.file].has_video else slice(0, 1))
+            mix[out:out + n, side] += (sound[src:src + n] * self._cache[key])[:, None]
+        data = io.BytesIO()
+        with wave.open(data, "wb") as wav:
+            wav.setnchannels(2)
+            wav.setsampwidth(2)
+            wav.setframerate(RATE)
+            wav.writeframes((np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes())
+        return data.getvalue()
+
+    def preview_frames(self, at: float) -> List[dict]:
+        """A small picture from every camera that is running at ``at`` seconds (four at most)."""
+        with self._lock:
+            media, spots = self._placed()
+            showing = [(media[c.file], c.tin + at - start) for c, start in spots
+                       if c.vkey and media[c.file].has_video and start <= at < start + c.tout - c.tin][:4]
+        if not showing:
+            return []
+
+        def grab(item):
+            m, t = item
+            cmd = [self.ffmpeg, "-v", "error", "-nostdin", "-ss", f"{t:.3f}", "-an", "-sn", "-dn", "-i", m.path,
+                   "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "6", "-f", "image2pipe", "-c:v", "mjpeg", "-"]
+            try:
+                image = subprocess.run(cmd, capture_output=True, timeout=60, creationflags=_FLAGS).stdout
+            except (OSError, subprocess.SubprocessError):
+                image = b""
+            return {"name": m.name, "image": image}
+
+        with ThreadPoolExecutor(WORKERS) as pool:
+            return list(pool.map(grab, showing))
 
     def save_xml(self, target: str) -> str:
         if not self.plan:
@@ -736,22 +902,26 @@ class Session:
         return target
 
 
+def _spots(cuts: List[Cut], plan: Optional[Plan]) -> List[Tuple[Cut, float]]:
+    """Where each piece sits: as synced, or before syncing as imported or one after another."""
+    if plan:
+        return arrange(plan, cuts)
+    ends: Dict[str, float] = {}
+    spots = []
+    for c in cuts:
+        key = c.vkey or c.akey
+        at = c.at if c.at is not None else ends.get(key, 0.0)
+        ends[key] = at + (c.tout - c.tin) + 1.0
+        spots.append((c, at))
+    return spots
+
+
 def _timeline(paths: List[str], media: List[Media], cuts: List[Cut], plan: Optional[Plan]) -> dict:
     """Rows (one per camera or recorder) and clip boxes for the screen, in seconds."""
     if plan and [m.path for m in plan.media] != [m.path for m in media]:
         plan = None
-    if plan:
-        spots = arrange(plan, cuts)
-        matched = {p.index: p for p in plan.placements}
-    else:                                       # before syncing: as imported, or one after another
-        ends: Dict[str, float] = {}
-        spots = []
-        for c in cuts:
-            key = c.vkey or c.akey
-            at = c.at if c.at is not None else ends.get(key, 0.0)
-            ends[key] = at + (c.tout - c.tin) + 1.0
-            spots.append((c, at))
-        matched = {}
+    spots = _spots(cuts, plan)
+    matched = {p.index: p for p in plan.placements} if plan else {}
     # one row per camera or recorder, and another wherever its clips would overlap
     lanes = _lanes([((0 if c.vkey else 1, str(c.vkey or c.akey)), at, at + c.tout - c.tin - 0.001, n)
                     for n, (c, at) in enumerate(spots)])

@@ -85,10 +85,11 @@ select{appearance:none;-webkit-appearance:none;border:0;border-radius:980px;back
 .switch::after{content:"";position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .2s}
 .switch:checked{background:#34c759}.switch:checked::after{transform:translateX(17px)}
 .pe{background:var(--card);border-radius:14px;box-shadow:var(--shadow);border:1px solid var(--line);overflow:hidden;margin-top:18px}
+.pe.drop{outline:2px dashed #0a84ff;outline-offset:-2px}
 .petool,.pefoot,.pebusy{display:flex;gap:8px;align-items:center;padding:10px 12px;flex-wrap:wrap}
 .petool{border-bottom:1px solid var(--line)}
 .pebusy{border-bottom:1px solid var(--line)} .pebusy .track{flex:1;margin:0} .pebusy .muted{max-width:45%}
-.pebody{display:flex;position:relative;min-height:330px;max-height:calc(100vh - 290px);overflow-y:auto;background:var(--bg)}
+.pebody{display:flex;position:relative;min-height:250px;max-height:calc(100vh - 420px);overflow-y:auto;background:var(--bg)}
 .pelabels{width:118px;flex:none;border-right:1px solid var(--line);background:var(--card)}
 .pescroll{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden}
 .peruler{height:24px;position:relative;border-bottom:1px solid var(--line);font-size:10px;color:var(--muted);white-space:nowrap}
@@ -96,8 +97,22 @@ select{appearance:none;-webkit-appearance:none;border:0;border-radius:980px;back
 .peruler span{position:absolute;top:4px;border-left:1px solid var(--line);padding-left:3px;height:20px}
 .pelabel,.perow{height:62px;border-bottom:1px solid var(--line)}
 .pelabel{padding:12px 8px;font-size:12px;font-weight:600}.pelabel div{font-weight:400;font-size:11px;color:var(--muted)}
+#synccanvas{position:relative} #syncrows{position:relative}
+#synchead{position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#ff453a;pointer-events:none}
+.peview{border-bottom:1px solid var(--line);padding:10px 12px}
+.peframes{display:flex;gap:8px;justify-content:center;min-height:110px;align-items:center;background:#000;border-radius:8px;padding:6px;color:#8e8e93;font-size:12px}
+.peframes figure{margin:0;position:relative;min-width:0;flex:0 1 200px} .peframes img{display:block;width:100%;max-height:120px;object-fit:contain;border-radius:4px}
+.peframes figcaption{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.65);color:#fff;border-radius:4px;padding:1px 5px;font-size:10px}
+.peplay{display:flex;gap:10px;align-items:center;margin-top:8px;font-size:12px} .peplay b{font-variant-numeric:tabular-nums;min-width:44px}
+.eq{display:flex;gap:2px;align-items:flex-end;height:14px;flex:none} .eq i{width:3px;height:100%;background:var(--blue);border-radius:2px;transform-origin:bottom;animation:eq .8s ease-in-out infinite}
+.eq i:nth-child(2){animation-delay:.2s} .eq i:nth-child(3){animation-delay:.4s} .eq i:nth-child(4){animation-delay:.1s}
+@keyframes eq{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
+.pe.syncing .peclip::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.45) 50%,transparent 70%);animation:shine 1.2s linear infinite}
+@keyframes shine{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.pe.syncing #synccanvas::before{content:"";position:absolute;z-index:1;top:0;bottom:0;width:90px;margin-left:-90px;background:linear-gradient(90deg,transparent,rgba(10,132,255,.35));border-right:2px solid var(--blue);animation:scan 1.8s linear infinite;pointer-events:none}
+@keyframes scan{from{left:0}to{left:calc(100% + 90px)}}
 .perow{position:relative}
-.peclip{position:absolute;top:5px;height:51px;border-radius:5px;overflow:hidden;background:#3d6fa8;cursor:pointer;min-width:3px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);transition:left .5s ease}
+.peclip{position:absolute;top:5px;height:51px;border-radius:5px;overflow:hidden;background:#3d6fa8;cursor:pointer;min-width:3px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);transition:left .9s cubic-bezier(.2,.8,.2,1),top .9s cubic-bezier(.2,.8,.2,1),background-color .4s}
 .peclip.synced{background:#2e8b57}.peclip.lost{background:#b0413e}.peclip.sel{box-shadow:inset 0 0 0 2px #fff}
 .peclip canvas{position:absolute;left:0;bottom:0;width:100%;height:36px;opacity:.8}
 .peclip b{position:absolute;left:5px;top:1px;right:3px;color:#fff;font-size:11px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -189,21 +204,27 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:28px auto 0;ma
   <div class="pe">
     <div class="petool">
       <button class="btn" id="syncadd">Add Media…</button>
-      <button class="btn" id="syncimport">Import XML Sequence…</button>
+      <button class="btn" id="syncfolder">Add Folder…</button>
+      <button class="btn" id="syncimport" title="Import a sequence exported from Premiere Pro">Import XML…</button>
       <button class="btn primary" id="syncgo">Synchronize</button>
       <button class="btn" id="syncxml">Export XML…</button>
       <span class="grow"></span>
       <button class="link" id="syncremove">Remove selected</button>
       <button class="link red" id="syncclear">Clear</button>
     </div>
-    <div class="pebusy hide" id="syncbusy"><span class="muted ell" id="syncnote"></span>
+    <div class="pebusy hide" id="syncbusy"><span class="eq"><i></i><i></i><i></i><i></i></span><span class="muted ell" id="syncnote"></span>
       <div class="track"><i id="syncbar"></i></div><button class="link" id="synccancel">Cancel</button></div>
+    <div class="peview hide" id="syncview">
+      <div class="peframes" id="syncframes"></div>
+      <div class="peplay"><button class="btn" id="syncplay">▶ Play</button><b id="synctime">00:00</b>
+        <span class="muted" id="synchint">Click the timeline to move. Recordings play on the left, cameras on the right: an echo means out of sync.</span></div>
+    </div>
     <div class="pebody">
       <div class="pelabels"><div class="peruler" id="syncseq"></div><div id="synclabels"></div></div>
       <div class="pescroll" id="syncscroll"><div id="synccanvas"><div class="peruler" id="syncruler"></div>
-        <div id="syncrows"></div></div></div>
-      <div class="peempty" id="syncempty"><b>Add your clips and audio</b>
-        <span>or import a sequence exported from Premiere Pro (File, Export, Final Cut Pro XML)</span></div>
+        <div id="syncrows"></div><div id="synchead"></div></div></div>
+      <div class="peempty" id="syncempty"><b>Drag clips, audio or a folder here</b>
+        <span>or use the buttons above, or import a sequence exported from Premiere Pro (File, Export, Final Cut Pro XML)</span></div>
     </div>
     <div class="pefoot"><span class="key synced"></span>Synced<span class="key lost"></span>No match<span class="key"></span>Not synced yet
       <span class="grow"></span><span class="ell" id="syncsel"></span><label>Zoom <input type="range" id="synczoom" min="1" max="40" value="1"></label></div>
@@ -414,10 +435,12 @@ function drawWave(canvas, c, width){
     g.fillRect(x, 18 - h / 2, 1, h);
   }
 }
+const clipBoxes = new Map();                      // kept between redraws, so clips can glide into place
 function drawTimeline(){
   const total = Math.max(10, ...sync.clips.map(c => c.start + c.length)) * 1.02;
   const room = Math.max(200, $('syncscroll').clientWidth);
   const scale = room / total * +$('synczoom').value, width = Math.ceil(total * scale);
+  sync.scale = scale; sync.end = Math.max(0, ...sync.clips.map(c => c.start + c.length));
   $('synccanvas').style.width = width + 'px';
   const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].find(v => v * scale >= 70) || 3600;
   const marks = [];
@@ -425,26 +448,103 @@ function drawTimeline(){
   $('syncruler').replaceChildren(...marks);
   $('synclabels').replaceChildren(...sync.rows.map(r => { const n = el('div', 'pelabel', r.name);
     const note = el('div', 'ell', r.note); n.append(note); return n; }));
-  const lines = sync.rows.map(() => el('div', 'perow'));
+  const holder = $('syncrows'), seen = new Set(), count = {};
+  holder.querySelectorAll('.perow').forEach(r => r.remove());
+  holder.prepend(...sync.rows.map(() => el('div', 'perow')));
   sync.clips.forEach(c => {
-    const box = el('div', 'peclip ' + c.state + (picked === c.file ? ' sel' : ''));
+    const key = c.file + ':' + (count[c.file] = (count[c.file] || 0) + 1);
+    let box = clipBoxes.get(key);
+    if(!box || box.dataset.name !== c.name){ box?.remove(); box = el('div'); box.dataset.name = c.name;
+      box.append(el('canvas'), el('b', '', c.name)); clipBoxes.set(key, box); }
+    seen.add(key);
+    box.className = 'peclip ' + c.state + (picked === c.file ? ' sel' : '');
     const w = Math.max(3, c.length * scale);
-    box.style.left = c.start * scale + 'px'; box.style.width = w + 'px';
-    const canvas = el('canvas'); box.append(canvas, el('b', '', c.name)); drawWave(canvas, c, w);
+    box.style.left = c.start * scale + 'px'; box.style.top = c.row * 62 + 5 + 'px'; box.style.width = w + 'px';
+    drawWave(box.firstChild, c, w);
     box.title = c.name + '  ·  starts ' + clock(c.start) + '  ·  ' + clock(c.length) + ' long' +
       (Math.abs(c.drift) >= 0.04 ? '  ·  drifts ' + Math.abs(c.drift).toFixed(2) + ' s by the end' : '') +
       (c.state === 'lost' ? '  ·  no matching sound' : '');
     box.onclick = () => { picked = picked === c.file ? null : c.file; drawTimeline(); syncButtons(); $('syncsel').textContent = picked === null ? '' : box.title; };
-    lines[c.row].append(box);
+    if(box.parentNode !== holder) holder.append(box);
   });
-  $('syncrows').replaceChildren(...lines);
+  for(const [key, box] of clipBoxes) if(!seen.has(key)){ box.remove(); clipBoxes.delete(key); }
   $('syncempty').classList.toggle('hide', sync.files > 0);
+  $('syncview').classList.toggle('hide', !sync.clips.length);
   $('syncseq').textContent = sync.sequence || 'Timeline';
   $('syncproblems').replaceChildren(...sync.problems.map(p => el('p', 'msg error', p.name + ': ' + p.detail)));
+  player.at = Math.min(player.at, sync.end); showHead();
 }
+
+// ---- playback: sound is mixed from the timeline in short pieces, pictures are stills from each camera
+const PIECE = 12, player = {on: false, at: 0, ctx: null, run: 0, sources: [], from: 0, start: 0, queued: 0, asking: false};
+function showHead(){
+  $('synchead').style.left = player.at * (sync.scale || 0) + 'px';
+  $('synctime').textContent = clock(player.at);
+}
+async function piece(at){
+  const text = await api().sync_preview_audio(at, PIECE);
+  return player.ctx.decodeAudioData(Uint8Array.from(atob(text), c => c.charCodeAt(0)).buffer);
+}
+function sound(buffer, when){
+  const s = player.ctx.createBufferSource(); s.buffer = buffer; s.connect(player.ctx.destination); s.start(when);
+  player.sources.push(s); s.onended = () => player.sources.splice(player.sources.indexOf(s), 1);
+}
+function pause(){
+  player.on = false; player.run++; player.sources.forEach(s => s.stop()); $('syncplay').textContent = '▶ Play';
+}
+async function play(){
+  player.ctx = player.ctx || new AudioContext(); player.ctx.resume();   // must happen inside the click
+  if(player.at >= sync.end - .05) player.at = 0;
+  pause(); player.on = true; $('syncplay').textContent = '❚❚ Pause';
+  const run = player.run, from = player.at, first = await piece(from);
+  if(run !== player.run) return;
+  player.from = from; player.start = player.ctx.currentTime + .05; player.queued = 1; sound(first, player.start);
+  const tick = async () => {
+    if(run !== player.run) return;
+    player.at = from + Math.max(0, player.ctx.currentTime - player.start);
+    if(player.at >= sync.end){ player.at = sync.end; pause(); showHead(); return; }
+    showHead(); pictures();
+    const x = player.at * sync.scale, box = $('syncscroll');
+    if(x < box.scrollLeft || x > box.scrollLeft + box.clientWidth - 20) box.scrollLeft = x - 20;
+    requestAnimationFrame(tick);
+    if(!player.asking && from + player.queued * PIECE < sync.end && player.at > from + player.queued * PIECE - 5){
+      player.asking = true;
+      try{ const next = await piece(from + player.queued * PIECE);
+        if(run === player.run){ sound(next, player.start + player.queued * PIECE); player.queued++; }
+      } finally { player.asking = false; }
+    }
+  };
+  tick();
+}
+let framing = false, again = false, shown = 0;
+async function pictures(){
+  if(framing){ again = true; return; }
+  if(player.on && Date.now() - shown < 200) return;
+  framing = true;
+  try{
+    do{
+      again = false;
+      const shots = await api().sync_preview_frames(player.at);
+      shown = Date.now();
+      $('syncframes').replaceChildren(...(shots.length ? shots.map(f => { const box = el('figure'), img = el('img');
+        img.src = 'data:image/jpeg;base64,' + f.image; img.alt = f.name; box.append(img, el('figcaption', '', f.name)); return box; })
+        : [el('span', '', 'No camera is recording here')]));
+    } while(again && !player.on);
+  } finally { framing = false; }
+}
+function seek(t){
+  const playing = player.on; pause(); player.at = Math.max(0, Math.min(sync.end || 0, t)); showHead();
+  if(playing) play(); else pictures();
+}
+$('syncplay').onclick = () => player.on ? pause() : play();
+$('synccanvas').onclick = e => seek((e.clientX - $('synccanvas').getBoundingClientRect().left) / sync.scale);
+document.addEventListener('keydown', e => {
+  if(e.code !== 'Space' || !$('sync').classList.contains('on') || !sync.clips.length || /INPUT|BUTTON|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  e.preventDefault(); player.on ? pause() : play();
+});
 function syncButtons(){
   const running = sync.phase === 'running';
-  $('syncadd').disabled = $('syncimport').disabled = running;
+  $('syncadd').disabled = $('syncfolder').disabled = $('syncimport').disabled = running;
   $('syncgo').disabled = running || sync.files - sync.problems.length < 2;
   $('syncxml').disabled = sync.phase !== 'done';
   $('syncclear').disabled = running || !sync.files;
@@ -460,9 +560,10 @@ async function followSync(){
       const running = s.phase === 'running';
       $('syncbusy').classList.toggle('hide', !(running || s.reading));
       $('synccancel').classList.toggle('hide', !running);
-      $('syncnote').textContent = running ? s.message : 'Reading your files…';
-      $('syncbar').style.width = Math.round((running ? s.progress : 0) * 100) + '%';
-      if(changed) drawTimeline();
+      $('syncnote').textContent = running ? s.message : 'Reading your files… ' + s.read + ' of ' + s.files;
+      $('syncbar').style.width = Math.round((running ? s.progress : s.read / (s.files || 1)) * 100) + '%';
+      document.querySelector('.pe').classList.toggle('syncing', running);
+      if(changed){ pause(); drawTimeline(); if(sync.clips.length) pictures(); }
       if(changed || phase !== s.phase){ $('syncmsg').textContent = running ? '' : s.message;
         $('syncmsg').classList.toggle('error', s.phase === 'error'); }
       syncButtons();
@@ -473,17 +574,29 @@ async function followSync(){
 }
 function syncSay(text, error){ $('syncmsg').textContent = text; $('syncmsg').classList.toggle('error', !!error); }
 $('syncadd').onclick = async () => { await api().sync_add(); followSync(); };
+$('syncfolder').onclick = async () => { await api().sync_add_folder(); followSync(); };
+function syncOpen(){ return $('sync').classList.contains('on'); }
+// without this the window would open a dropped file instead of adding it
+for(const type of ['dragover','drop']) document.addEventListener(type, e => e.preventDefault());
+document.addEventListener('dragover', () => document.querySelector('.pe').classList.add('drop'));
+for(const type of ['drop','dragleave']) document.addEventListener(type, e => {
+  if(type === 'drop' || !e.relatedTarget) document.querySelector('.pe').classList.remove('drop'); });
 $('syncimport').onclick = async () => { const r = await api().sync_import(); picked = null;
   if(r.error) return syncSay(r.error, true); followSync(); };
 $('syncremove').onclick = async () => { await api().sync_remove(picked); picked = null; $('syncsel').textContent = ''; followSync(); };
 $('syncclear').onclick = async () => { await api().sync_clear(); picked = null; $('syncsel').textContent = ''; followSync(); };
-$('syncgo').onclick = async () => { await api().sync_start(); followSync(); };
+$('syncgo').onclick = async () => {
+  pause(); await api().sync_start();
+  // syncing is often over in a blink: show it working for a moment, then let the clips glide into place
+  document.querySelector('.pe').classList.add('syncing'); $('syncbusy').classList.remove('hide'); $('syncnote').textContent = 'Synchronizing…'; $('syncbar').style.width = '0';
+  $('syncgo').disabled = true; await new Promise(done => setTimeout(done, 1200)); followSync(); };
 $('synccancel').onclick = () => api().sync_cancel();
 $('syncxml').onclick = async () => { const r = await api().sync_export();
   if(r.error) syncSay(r.error, true); else if(r.saved) syncSay('Saved ' + r.saved + '. In Premiere Pro: File, Import.'); };
 $('synczoom').oninput = drawTimeline;
 window.addEventListener('resize', () => { if($('sync').classList.contains('on')) drawTimeline(); });
 $('tabs').onclick = e => { const t = e.target.dataset.tab; if(!t) return;
+  if(t !== 'sync') pause();
   mark($('tabs'), 'tab', t); document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === t)); scrollTo(0, 0);
   document.querySelector('main').classList.toggle('wide', t === 'sync'); if(t === 'sync'){ drawTimeline(); syncButtons(); } };
 $('form').onsubmit = e => { e.preventDefault(); lookup(false); };

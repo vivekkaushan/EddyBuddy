@@ -80,6 +80,14 @@ class PlaceAndXmlTests(unittest.TestCase):
             self.assertTrue(all(a[1] <= b[0] for a, b in zip(spans, spans[1:])))
 
 
+    def test_xml_keeps_stereo_clips_and_lists_each_file_once(self):
+        root = ET.fromstring(syncer.to_xml(self.plan()).split("\n", 2)[2])
+        tracks = root.findall(".//sequence/media/audio/track")
+        self.assertEqual(len(tracks) % 2, 0)            # Premiere pairs two XML tracks per stereo track
+        self.assertEqual({t.get("premiereTrackType") for t in tracks}, {"Stereo"})
+        self.assertEqual([t.get("currentExplodedTrackIndex") for t in tracks[:2]], ["0", "1"])
+        self.assertTrue(all(c.findtext("masterclipid") for c in root.iter("clipitem")))
+
 @unittest.skipIf(np is None or not FFMPEG, "needs numpy and FFmpeg")
 class SessionTests(unittest.TestCase):
     def test_files_to_xml(self):
