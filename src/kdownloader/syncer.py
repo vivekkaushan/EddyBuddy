@@ -12,9 +12,11 @@ import logging
 import os
 import re
 import subprocess
+import tempfile
 import threading
+import time
 import urllib.parse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
@@ -106,6 +108,43 @@ class Plan:
 
 # -- reading files --------------------------------------------------------------
 
+# folders that camera cards create: they say nothing about which camera it was
+_CARD_FOLDERS = {"clip", "m4root", "private", "dcim", "stream", "avchd", "bdmv", "contents", "xdroot",
+                 "video", "videos"}
+_PROXY_FOLDERS = {"proxy", "proxies", "thmbnl"}     # small copies of the same clips
+
+
+def camera_folder(path: str) -> str:
+    """The folder that names the camera or recorder: "Chip 01" for Chip 01/DCIM/100MSDCF/a.mp4."""
+    folder = os.path.dirname(path)
+    while os.path.dirname(folder) != folder:
+        name = os.path.basename(folder)
+        if name.lower() not in _CARD_FOLDERS and not re.match(r"(?i)^\d{3}[_a-z0-9]{2,5}$", name):
+            break
+        folder = os.path.dirname(folder)
+    return folder
+
+
+def _natural(text: str) -> list:
+    """Sort "Chip 2" before "Chip 10"."""
+    return [(1, int(part), "") if part.isdigit() else (0, 0, part.lower()) for part in re.split(r"(\d+)", text)]
+
+
+def _lane_names(lanes: List[tuple]) -> List[str]:
+    """"Cam 01", "Audio 01"... for (key, is_video) lanes.
+
+    A camera keeps its number if it needs a second lane ("Cam 01 b"); sound lanes are simply counted.
+    """
+    names, numbers, seen, counts = [], {}, {}, {True: 0, False: 0}
+    for key, video in lanes:
+        if (key, video) not in numbers or not video:
+            counts[video] += 1
+            numbers[key, video] = counts[video]
+        seen[key, video] = seen.get((key, video), 0) + 1 if video else 1
+        extra = "" if seen[key, video] == 1 else " " + chr(ord("a") + seen[key, video] - 1)
+        names.append(f"{'Cam' if video else 'Audio'} {numbers[key, video]:02d}{extra}")
+    return names
+
 def gather(paths) -> List[str]:
     """The media files in ``paths``: folders are searched, hidden files are left out."""
     def wanted(name: str) -> bool:
@@ -117,8 +156,10 @@ def gather(paths) -> List[str]:
         path = os.path.normpath(path)
         if os.path.isdir(path):
             for folder, folders, names in os.walk(path):
-                folders[:] = sorted(f for f in folders if not f.startswith("."))
-                found += [os.path.join(folder, n) for n in sorted(names, key=str.lower) if wanted(n)]
+                m4root = os.path.basename(folder).lower() == "m4root"      # Sony keeps proxies in SUB
+                folders[:] = sorted((f for f in folders if not f.startswith(".") and f.lower() not in _PROXY_FOLDERS
+                                     and not (m4root and f.lower() == "sub")), key=_natural)
+                found += [os.path.join(folder, n) for n in sorted(names, key=_natural) if wanted(n)]
         elif wanted(os.path.basename(path)):
             found.append(path)
     return list(dict.fromkeys(found))
@@ -136,7 +177,9 @@ def read_info(ffmpeg: str, path: str) -> Media:
         raise SyncError(f"{os.path.basename(path)} has no sound, so it can't be matched.")
     if info.duration > MAX_SECONDS:
         raise SyncError(f"{os.path.basename(path)} is longer than 4 hours.")
-    media = Media(path=path, duration=info.duration, has_video=bool(info.vcodec), fps=info.fps,
+    # a song's cover picture shows up as video: go by the file type as well
+    has_video = bool(info.vcodec) and path.rsplit(".", 1)[-1].lower() not in AUDIO_EXTENSIONS
+    media = Media(path=path, duration=info.duration, has_video=has_video, fps=info.fps,
                   width=info.width, height=info.height)
     audio = re.search(r"Stream #.*?Audio:.*?(\d+) Hz, ([^,\n]+)", out)
     if audio:
@@ -147,19 +190,41 @@ def read_info(ffmpeg: str, path: str) -> Media:
     return media
 
 
-def load_sound(ffmpeg: str, path: str):
+def load_sound(ffmpeg: str, path: str, on_progress: Optional[Callable[[float], None]] = None):
     import numpy as np
     # -vn before -i: don't even read the picture, which is nearly all of a 4K or 8K file
     cmd = [ffmpeg, "-v", "error", "-vn", "-sn", "-dn", "-i", path, "-map", "0:a:0", "-ac", "1", "-ar", str(RATE),
            # keep the sound on the same clock as the picture if it starts late
            "-af", "aresample=async=1:first_pts=0", "-f", "f32le", "-"]
-    try:
-        run = subprocess.run(cmd, capture_output=True, timeout=1800, creationflags=_FLAGS)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise SyncError(f"Couldn't read the sound of {os.path.basename(path)}.") from exc
-    if run.returncode or len(run.stdout) < 4 * WIN:
-        raise SyncError(f"Couldn't read the sound of {os.path.basename(path)}.")
-    return np.frombuffer(run.stdout, dtype=np.float32)
+    name = os.path.basename(path)
+    chunks, got = [], 0
+    with tempfile.TemporaryFile() as errors:
+        try:
+            process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errors, creationflags=_FLAGS)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise SyncError(f"Couldn't read the sound of {name}.") from exc
+        timer = threading.Timer(1800, process.kill)
+        timer.start()
+        try:
+            while True:
+                block = process.stdout.read1(65536)
+                if not block:
+                    break
+                chunks.append(block)
+                got += len(block)
+                if on_progress:
+                    on_progress(got / (4 * RATE))       # seconds of sound so far
+            process.wait()
+        finally:
+            timer.cancel()
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            process.stdout.close()
+    data = b"".join(chunks)
+    if process.returncode or len(data) < 4 * WIN:
+        raise SyncError(f"Couldn't read the sound of {name}.")
+    return np.frombuffer(data, dtype=np.float32)
 
 
 # -- matching -------------------------------------------------------------------
@@ -465,10 +530,10 @@ def read_sequence(path: str) -> dict:
 
 
 def default_cut(index: int, media: Media) -> Cut:
-    """A whole file, on a track shared by files that look like the same device."""
-    folder = os.path.dirname(media.path)
+    """A whole file, on a track shared by the files of its camera or recorder folder."""
+    folder = camera_folder(media.path)
     if media.has_video:
-        key = f"{folder}|{media.width}x{media.height}"
+        key = folder
         return Cut(index, 0.0, media.duration, key, "1|" + key)
     return Cut(index, 0.0, media.duration, None, f"0|{folder}|{media.channels}")
 
@@ -494,7 +559,7 @@ def sequence_fps(media: List[Media]) -> float:
 def _lanes(items: list) -> List[list]:
     """items: (key, start, end, payload). Same key stays together; overlaps get a new track."""
     lanes: List[Tuple[object, list]] = []
-    for key, start, end, payload in sorted(items, key=lambda t: (str(t[0]), t[1])):
+    for key, start, end, payload in sorted(items, key=lambda t: (_natural(str(t[0])), t[1])):
         for lane_key, lane in lanes:
             if lane_key == key and lane[-1][1] <= start:
                 lane.append((start, end, payload))
@@ -572,11 +637,23 @@ def to_xml(plan: Plan, name: str = "EdyBuddy sync", cuts: Optional[List[Cut]] = 
                 f"<duration>{frames(m.duration)}</duration>{rate}<start>{start}</start><end>{end}</end>"
                 f"<in>{tin}</in><out>{tin + end - start}</out>{file_tag(cut.file)}{extra}{links(n)}</clipitem>")
 
-    video_tracks = "".join(
-        "<track>" + "".join(clip(f"v-{n}", n, s, e, "") for s, e, n in lane) + "</track>"
-        for lane in video_lanes)
-    audio_tracks = ""
+    video_names = _lane_names([(cuts[lane[0][2]].vkey, True) for lane in video_lanes])
+    camera_of = {cuts[lane[0][2]].akey: title for title, lane in zip(video_names, video_lanes)}
+    sound_names, recorders = [], 0
     for lane, channel in audio_lanes:
+        if channel == 1:
+            cut = cuts[lane[0][2]]
+            if plan.media[cut.file].has_video:
+                sound_names.append(camera_of.get(cut.akey, "Camera").split(" b")[0] + " sound")
+            else:
+                recorders += 1
+                sound_names.append(f"Audio {recorders:02d}")
+    video_tracks = "".join(
+        f'<track MZ.TrackName="{title}">' + "".join(clip(f"v-{n}", n, s, e, "") for s, e, n in lane) + "</track>"
+        for title, lane in zip(video_names, video_lanes))
+    audio_tracks = ""
+    for position, (lane, channel) in enumerate(audio_lanes):
+        title = sound_names[position // 2]
         body = ""
         for s, e, n in lane:
             if ("audio", n, channel) not in ids:
@@ -587,7 +664,7 @@ def to_xml(plan: Plan, name: str = "EdyBuddy sync", cuts: Optional[List[Cut]] = 
             source = f"<sourcetrack><mediatype>audio</mediatype><trackindex>{channel}</trackindex></sourcetrack>"
             body += clip(f"a-{n}-{channel}", n, s, e, source, enabled, "stereo" if channels_of[n] == 2 else "mono")
         audio_tracks += (f'<track currentExplodedTrackIndex="{channel - 1}" totalExplodedTrackCount="2" '
-                         f'premiereTrackType="Stereo">{body}<outputchannelindex>{channel}</outputchannelindex></track>')
+                         f'premiereTrackType="Stereo" MZ.TrackName="{title}">{body}<outputchannelindex>{channel}</outputchannelindex></track>')
     outputs = "".join(f"<group><index>{c}</index><numchannels>1</numchannels><downmix>0</downmix>"
                       f"<channel><index>{c}</index></channel></group>" for c in (1, 2))
     total = max((e for _, _, e, _ in video_items + audio_items), default=0)
@@ -609,7 +686,8 @@ PEAKS = 600
 def peaks(sound) -> List[int]:
     """Loudness outline (0-100) used to draw the waveform."""
     import numpy as np
-    count = min(PEAKS, len(sound))
+    # more points for long files, so the waveform still shows detail when zoomed in
+    count = min(max(PEAKS, min(6000, int(len(sound) / RATE * 4))), len(sound))
     edges = np.linspace(0, len(sound), count + 1).astype(int)[:-1]
     high = np.maximum.reduceat(np.abs(sound), edges)
     top = float(high.max()) or 1.0
@@ -633,11 +711,15 @@ class Session:
         self.bad: Dict[str, str] = {}           # path -> why it can't be used
         self.imported: Optional[dict] = None    # the sequence read from XML
         self._cache.clear()
+        self._info: Dict[str, Media] = {}       # known at once, before the sound is read
+        self._done: Dict[str, float] = {}       # path -> part of its sound read so far
+        self._began, self._worked = 0.0, 0.0    # for the time estimate
         self.revision = getattr(self, "revision", 0) + 1
         self._reset()
 
     def _reset(self) -> None:
         self.plan, self.phase, self.progress, self.message = None, "", 0.0, ""
+        self.eta: Optional[float] = None
 
     @property
     def running(self) -> bool:
@@ -675,6 +757,8 @@ class Session:
             if not self.running and 0 <= index < len(self.paths):
                 gone = self.paths.pop(index)
                 self.bad.pop(gone, None)
+                self._info.pop(gone, None)
+                self._done.pop(gone, None)
                 for key in (gone, gone + "\0peaks", gone + "\0features", gone + "\0level"):
                     self._cache.pop(key, None)
                 self.revision += 1
@@ -692,45 +776,104 @@ class Session:
         with self._lock:
             if self._reader and self._reader.is_alive():
                 return
+            self._began, self._worked = time.monotonic(), 0.0
             self._reader = threading.Thread(target=self._read, daemon=True)
             self._reader.start()
 
     def _read(self) -> None:
-        """Read the waiting files, a few at a time."""
-        with ThreadPoolExecutor(WORKERS) as pool:
+        """First every file's details, so the clips show at once; then their sound, a few at a time."""
+        running: dict = {}
+        with ThreadPoolExecutor(WORKERS) as quick, ThreadPoolExecutor(WORKERS) as slow:
             while True:
                 with self._lock:
-                    waiting = [p for p in self.paths if p not in self._cache and p not in self.bad][:WORKERS]
-                    if not waiting:
+                    unknown = [p for p in self.paths if p not in self._info and p not in self.bad]
+                if unknown:
+                    list(quick.map(self._probe, unknown))
+                    with self._lock:
+                        self.revision += 1
+                    continue
+                with self._lock:
+                    waiting = [p for p in self.paths if p in self._info and p not in self._cache
+                               and p not in self.bad and p not in running]
+                    if not waiting and not running:
                         self._reader = None
                         return
-                for job in as_completed([pool.submit(self._read_one, p) for p in waiting]):
-                    job.result()
+                for path in waiting[:WORKERS - len(running)]:
+                    running[path] = slow.submit(self._read_one, path)
+                finished = wait(running.values(), timeout=0.2, return_when=FIRST_COMPLETED).done
+                for path in [p for p, job in running.items() if job in finished]:
+                    running.pop(path).result()
 
-    def _read_one(self, path: str) -> None:
+    def _refuse(self, path: str, problem: str) -> None:
+        with self._lock:
+            self.bad[path] = problem[:1].upper() + problem[1:]
+            self.revision += 1
+
+    def _probe(self, path: str) -> None:
         try:
             if not self.ffmpeg:
                 raise SyncError("FFmpeg wasn't found.")
-            found = (read_info(self.ffmpeg, path), load_sound(self.ffmpeg, path))
-            outline, feats = peaks(found[1]), features(found[1])
+            media = read_info(self.ffmpeg, path)
         except SyncError as exc:
-            problem = str(exc).replace(os.path.basename(path), "").strip(" .")
+            self._refuse(path, str(exc).replace(os.path.basename(path), "").strip(" ."))
+        except Exception:
+            logging.getLogger(__name__).exception("Couldn't read %s", path)
+            self._refuse(path, "Couldn't read this file")
+        else:
             with self._lock:
-                self.bad[path] = problem[:1].upper() + problem[1:]
-                self.revision += 1
+                if path in self.paths:
+                    self._info[path] = media
+
+    def _read_one(self, path: str) -> None:
+        with self._lock:
+            media = self._info.get(path)
+        if media is None:
+            return
+
+        def read_so_far(seconds: float) -> None:
+            with self._lock:
+                if path not in self._info:          # removed meanwhile: stop reading it
+                    raise SyncCancelled()
+                part = min(0.99, seconds / media.duration)
+                self._worked += max(0.0, part - self._done.get(path, 0.0)) * media.duration
+                self._done[path] = part
+
+        try:
+            sound = load_sound(self.ffmpeg, path, read_so_far)
+            outline, feats = peaks(sound), features(sound)
+        except SyncCancelled:
+            return
+        except SyncError as exc:
+            self._refuse(path, str(exc).replace(os.path.basename(path), "").strip(" ."))
             return
         except Exception:
             logging.getLogger(__name__).exception("Couldn't read %s", path)
-            with self._lock:
-                self.bad[path] = "Couldn't read this file"
-                self.revision += 1
+            self._refuse(path, "Couldn't read this file")
             return
         with self._lock:
-            if path in self.paths:
-                self._cache[path] = found
+            if path in self._info:
+                self._cache[path] = (media, sound)
                 self._cache[path + "\0peaks"] = outline
                 self._cache[path + "\0features"] = feats
                 self.revision += 1
+
+    def _reading_status(self) -> dict:
+        """How far reading has got: per file, overall, and the seconds it still needs."""
+        loading, total, done = {}, 0.0, 0.0
+        for i, p in enumerate(self.paths):
+            if p in self.bad:
+                continue
+            part = 1.0 if p in self._cache else self._done.get(p, 0.0)
+            if p not in self._cache:
+                loading[i] = round(part, 3)
+            seconds = self._info[p].duration if p in self._info else 0.0
+            total += seconds
+            done += part * seconds
+        elapsed = time.monotonic() - self._began
+        eta = None
+        if loading and elapsed > 1.5 and self._worked > 0:
+            eta = (total - done) * elapsed / self._worked
+        return {"loading": loading, "percent": done / total if total else 0.0, "eta": eta}
 
     # -- syncing
 
@@ -753,12 +896,23 @@ class Session:
                 thread.join(timeout)
 
     def _run(self, stop: threading.Event) -> None:
+        matching: list = []
+
         def progress(fraction: float, note: str) -> None:
             self.progress, self.message = fraction, note
+            if note != "Matching":
+                return
+            if not matching:
+                matching[:] = [time.monotonic(), fraction]
+            else:
+                elapsed, gained = time.monotonic() - matching[0], fraction - matching[1]
+                if elapsed > 1.5 and gained > 0:
+                    self.eta = elapsed * (1 - fraction) / gained
 
         try:
             while self._reader and self._reader.is_alive():
-                progress(0.0, "Reading your files")
+                status = self._reading_status()
+                self.progress, self.message, self.eta = status["percent"], "Reading your files", status["eta"]
                 if stop.wait(0.1):
                     raise SyncCancelled()
             usable = [p for p in self.paths if p not in self.bad]
@@ -790,7 +944,7 @@ class Session:
 
     def _layout(self) -> Tuple[List[Media], List[Cut]]:
         """Readable files and their pieces; ``Cut.file`` indexes the returned list."""
-        media = [self._cache[p][0] for p in self.paths if p in self._cache]
+        media = [self._info[p] for p in self.paths if p in self._info and p not in self.bad]
         index = {m.path: i for i, m in enumerate(media)}
         cuts, used = [], set()
         for c in (self.imported or {}).get("cuts", []):
@@ -798,7 +952,14 @@ class Session:
             if i is not None:
                 used.add(i)
                 cuts.append(Cut(i, c["tin"], min(c["tout"], media[i].duration), c["vkey"], c["akey"], c["at"]))
-        cuts += [default_cut(i, m) for i, m in enumerate(media) if i not in used]
+        loose = [default_cut(i, m) for i, m in enumerate(media) if i not in used]
+        folders = {camera_folder(m.path) for m in media if m.has_video}
+        if len(folders) == 1:       # everything in one folder: tell cameras apart by picture size
+            for c in loose:
+                if c.vkey:
+                    c.vkey += f"|{media[c.file].width}x{media[c.file].height}"
+                    c.akey = "1|" + c.vkey
+        cuts += loose
         return media, cuts
 
     def state(self, revision: int = -1) -> dict:
@@ -806,7 +967,11 @@ class Session:
             out = {"phase": self.phase, "progress": self.progress, "message": self.message,
                    "revision": self.revision, "reading": self._pending() is not None,
                    "files": len(self.paths), "sequence": (self.imported or {}).get("name", ""),
-                   "read": sum(p in self._cache or p in self.bad for p in self.paths)}
+                   "read": sum(p in self._cache or p in self.bad for p in self.paths), "eta": self.eta}
+            if out["reading"] and not self.running:
+                out.update(self._reading_status())
+            else:
+                out["loading"] = {}
             if revision == self.revision:
                 return out                      # nothing on the timeline changed
             media, cuts = self._layout()
@@ -836,12 +1001,12 @@ class Session:
         import numpy as np
         with self._lock:
             media, spots = self._placed()
-            sounds = {i: self._cache[m.path][1] for i, m in enumerate(media)}
+            sounds = {i: self._cache[m.path][1] for i, m in enumerate(media) if m.path in self._cache}
         mix = np.zeros((max(1, int(seconds * RATE)), 2), dtype=np.float32)
         both = len({m.has_video for m in media}) < 2       # only one kind: play it in both ears
         for cut, start in spots:
             lo, hi = max(at, start), min(at + seconds, start + cut.tout - cut.tin)
-            if hi <= lo or not cut.akey:
+            if hi <= lo or not cut.akey or cut.file not in sounds:
                 continue
             sound = sounds[cut.file]
             key = media[cut.file].path + "\0level"
@@ -925,15 +1090,13 @@ def _timeline(paths: List[str], media: List[Media], cuts: List[Cut], plan: Optio
     # one row per camera or recorder, and another wherever its clips would overlap
     lanes = _lanes([((0 if c.vkey else 1, str(c.vkey or c.akey)), at, at + c.tout - c.tin - 0.001, n)
                     for n, (c, at) in enumerate(spots)])
-    rows, row_of, cameras, recorders = [], {}, 0, 0
-    for number, lane in enumerate(lanes):
+    names = _lane_names([(cuts[lane[0][2]].vkey or cuts[lane[0][2]].akey, bool(cuts[lane[0][2]].vkey))
+                         for lane in lanes])
+    rows, row_of = [], {}
+    for number, (name, lane) in enumerate(zip(names, lanes)):
         first = cuts[lane[0][2]]
-        if first.vkey:
-            cameras += 1
-        else:
-            recorders += 1
-        rows.append({"name": f"Camera {cameras}" if first.vkey else f"Audio {recorders}",
-                     "note": os.path.basename(os.path.dirname(media[first.file].path)), "video": bool(first.vkey)})
+        rows.append({"name": name, "video": bool(first.vkey),
+                     "note": os.path.basename(camera_folder(media[first.file].path))})
         row_of.update({n: number for _, _, n in lane})
     clips = []
     for n, (c, at) in enumerate(spots):

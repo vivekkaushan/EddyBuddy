@@ -411,7 +411,7 @@ def run() -> None:
     api = Api()
     dark = api._settings.theme == "dark"
     api._window = webview.create_window(
-        APP_NAME, url=str(page_path()), js_api=api, width=940, height=740, min_size=(720, 560),
+        APP_NAME, url=str(page_path()), js_api=api, width=1180, height=780, min_size=(720, 560),
         background_color="#000000" if dark else "#F5F5F7")
     def listen_for_drops() -> None:
         # only Python is told the full path of a dropped file

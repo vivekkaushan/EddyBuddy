@@ -90,6 +90,27 @@ class PlaceAndXmlTests(unittest.TestCase):
 
 @unittest.skipIf(np is None or not FFMPEG, "needs numpy and FFmpeg")
 class SessionTests(unittest.TestCase):
+    def test_card_folders_become_cameras(self):
+        with tempfile.TemporaryDirectory() as root:
+            for name in ("Chip 10/PRIVATE/M4ROOT/CLIP/a.mp4", "Chip 2/DCIM/100MSDCF/b.mp4",
+                         "Chip 2/PRIVATE/M4ROOT/SUB/b_proxy.mp4", "Chip 2/Proxy/b.mp4", "Audio/._x.wav",
+                         "Audio/x.wav"):
+                path = Path(root, name)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"x")
+            found = syncer.gather([root])
+            self.assertEqual([Path(p).relative_to(root).as_posix() for p in found],
+                             ["Audio/x.wav", "Chip 2/DCIM/100MSDCF/b.mp4", "Chip 10/PRIVATE/M4ROOT/CLIP/a.mp4"])
+            self.assertEqual([Path(syncer.camera_folder(p)).name for p in found], ["Audio", "Chip 2", "Chip 10"])
+            media = [syncer.Media(p, 10.0, p.endswith(".mp4")) for p in found]
+            cuts = [syncer.default_cut(i, m) for i, m in enumerate(media)]
+            rows = syncer._timeline(found, media, cuts, None)["rows"]
+            self.assertEqual([(r["name"], r["note"]) for r in rows],
+                             [("Cam 01", "Chip 2"), ("Cam 02", "Chip 10"), ("Audio 01", "Audio")])
+            xml = syncer.to_xml(syncer.Plan(media, syncer.place(media, [])))
+            for title in ("Cam 01", "Cam 02", "Audio 01", "Cam 02 sound"):
+                self.assertIn(f'MZ.TrackName="{title}"', xml)
+
     def test_files_to_xml(self):
         import wave
         with tempfile.TemporaryDirectory() as tmp:
@@ -109,7 +130,7 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(state["phase"], "done", state["message"])
             by = {c["name"]: c for c in state["clips"]}
             self.assertAlmostEqual(by["clip.wav"]["start"], 8.0, places=2)
-            self.assertEqual([r["name"] for r in state["rows"]], ["Audio 1", "Audio 2"])      # they overlap
+            self.assertEqual([r["name"] for r in state["rows"]], ["Audio 01", "Audio 02"])      # they overlap
             self.assertTrue(by["clip.wav"]["peaks"])
             self.assertNotIn("clips", session.state(state["revision"]))     # nothing new to redraw
             saved = session.save_xml(str(Path(tmp, "out")))

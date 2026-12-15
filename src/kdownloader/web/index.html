@@ -84,26 +84,40 @@ select{appearance:none;-webkit-appearance:none;border:0;border-radius:980px;back
 .switch{appearance:none;-webkit-appearance:none;width:42px;height:25px;border-radius:25px;background:var(--fill2);position:relative;cursor:pointer;transition:background .2s}
 .switch::after{content:"";position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .2s}
 .switch:checked{background:#34c759}.switch:checked::after{transform:translateX(17px)}
-.pe{background:var(--card);border-radius:14px;box-shadow:var(--shadow);border:1px solid var(--line);overflow:hidden;margin-top:18px}
+body.editing main{max-width:none;padding:0 12px 10px} body.editing footer{display:none}
+body.editing{height:100vh;overflow:hidden;display:flex;flex-direction:column} body.editing main{flex:1;min-height:0;width:100%}
+body.editing section#sync.on{display:flex;flex-direction:column;height:100%;animation:none}
+.pe{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border-radius:12px;box-shadow:var(--shadow);border:1px solid var(--line);overflow:auto}
 .pe.drop{outline:2px dashed #0a84ff;outline-offset:-2px}
 .petool,.pefoot,.pebusy{display:flex;gap:8px;align-items:center;padding:10px 12px;flex-wrap:wrap}
 .petool{border-bottom:1px solid var(--line)}
 .pebusy{border-bottom:1px solid var(--line)} .pebusy .track{flex:1;margin:0} .pebusy .muted{max-width:45%}
-.pebody{display:flex;position:relative;min-height:250px;max-height:calc(100vh - 420px);overflow-y:auto;background:var(--bg)}
-.pelabels{width:118px;flex:none;border-right:1px solid var(--line);background:var(--card)}
-.pescroll{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden}
-.peruler{height:24px;position:relative;border-bottom:1px solid var(--line);font-size:10px;color:var(--muted);white-space:nowrap}
-#syncseq{padding:4px 8px;overflow:hidden;text-overflow:ellipsis}
-.peruler span{position:absolute;top:4px;border-left:1px solid var(--line);padding-left:3px;height:20px}
-.pelabel,.perow{height:62px;border-bottom:1px solid var(--line)}
-.pelabel{padding:12px 8px;font-size:12px;font-weight:600}.pelabel div{font-weight:400;font-size:11px;color:var(--muted)}
-#synccanvas{position:relative} #syncrows{position:relative}
-#synchead{position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#ff453a;pointer-events:none}
-.peview{border-bottom:1px solid var(--line);padding:10px 12px}
-.peframes{display:flex;gap:8px;justify-content:center;min-height:110px;align-items:center;background:#000;border-radius:8px;padding:6px;color:#8e8e93;font-size:12px}
-.peframes figure{margin:0;position:relative;min-width:0;flex:0 1 200px} .peframes img{display:block;width:100%;max-height:120px;object-fit:contain;border-radius:4px}
+.pebar{display:flex;gap:14px;align-items:baseline;padding:6px 12px;background:#1d1d1d;color:#9a9a9a;font-size:12px;border-bottom:1px solid #0d0d0d}
+.pebar b{color:#4aa8ff;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;min-width:86px}
+.pewrap{flex:1;min-height:150px;position:relative;background:#1f1f1f;color:#c8c8c8}
+.pebody{position:absolute;inset:0;overflow:scroll;display:flex;align-items:flex-start;--h:62px}
+.pebody::-webkit-scrollbar{width:13px;height:13px} .pebody::-webkit-scrollbar-track,.pebody::-webkit-scrollbar-corner{background:#191919}
+.pebody::-webkit-scrollbar-thumb{background:#5a5a5a;border-radius:8px;border:3px solid #191919;min-width:40px;min-height:40px}
+.pelabels{width:132px;flex:none;position:sticky;left:0;z-index:3;background:#262626;border-right:1px solid #0d0d0d;min-height:100%}
+.peruler{height:24px;position:sticky;top:0;z-index:2;background:#1d1d1d;border-bottom:1px solid #0d0d0d;font-size:10px;color:#9a9a9a;white-space:nowrap}
+#syncruler{cursor:pointer;background-image:repeating-linear-gradient(90deg,#4a4a4a 0 1px,transparent 1px var(--tick,20px));background-size:100% 5px;background-position:0 100%;background-repeat:no-repeat}
+.peruler span{position:absolute;top:3px;border-left:1px solid #5a5a5a;padding-left:4px;height:20px}
+.pelabel,.perow{height:var(--h);border-bottom:1px solid #111;overflow:hidden}
+.pelabel{display:flex;gap:8px;align-items:center;padding:0 8px;font-size:12px;font-weight:600;color:#e4e4e4}
+.pelabel em{font-style:normal;font-size:11px;background:#1f4f86;color:#cfe4ff;border-radius:3px;padding:2px 0;width:26px;text-align:center;flex:none}
+.pelabel div{min-width:0}.pelabel small{display:block;font-weight:400;font-size:11px;color:#8d8d8d;max-width:80px}
+.pelabel.first-audio,.perow.first-audio{border-top:4px solid #0d0d0d}
+.perow:nth-child(odd){background:#232323}
+#synccanvas{position:relative;flex:none;min-height:100%} #syncrows{position:relative}
+#synchead{position:absolute;top:0;bottom:0;left:0;width:1px;background:#4aa8ff;pointer-events:none;z-index:2}
+#synchead::before{content:"";position:sticky;top:0;display:block;margin-left:-6px;width:13px;height:11px;background:#4aa8ff;clip-path:polygon(0 0,100% 0,100% 55%,50% 100%,0 55%)}
+.peview{padding:8px 12px 6px}
+.peframes{display:flex;gap:8px;justify-content:center;height:var(--view,clamp(90px,17vh,190px));align-items:center;background:#000;border-radius:8px;padding:6px;color:#8e8e93;font-size:12px}
+.peframes figure{margin:0;position:relative;height:100%;min-width:0} .peframes img{display:block;width:100%;height:100%;object-fit:contain;border-radius:4px}
 .peframes figcaption{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.65);color:#fff;border-radius:4px;padding:1px 5px;font-size:10px}
-.peplay{display:flex;gap:10px;align-items:center;margin-top:8px;font-size:12px} .peplay b{font-variant-numeric:tabular-nums;min-width:44px}
+.peplay{display:flex;gap:10px;align-items:center;margin-top:6px;font-size:12px}
+.pesplit{height:8px;cursor:row-resize;background:var(--line);position:relative;flex:none}
+.pesplit::after{content:"";position:absolute;left:50%;top:3px;width:36px;height:2px;margin-left:-18px;background:var(--muted);border-radius:2px}
 .eq{display:flex;gap:2px;align-items:flex-end;height:14px;flex:none} .eq i{width:3px;height:100%;background:var(--blue);border-radius:2px;transform-origin:bottom;animation:eq .8s ease-in-out infinite}
 .eq i:nth-child(2){animation-delay:.2s} .eq i:nth-child(3){animation-delay:.4s} .eq i:nth-child(4){animation-delay:.1s}
 @keyframes eq{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
@@ -112,16 +126,20 @@ select{appearance:none;-webkit-appearance:none;border:0;border-radius:980px;back
 .pe.syncing #synccanvas::before{content:"";position:absolute;z-index:1;top:0;bottom:0;width:90px;margin-left:-90px;background:linear-gradient(90deg,transparent,rgba(10,132,255,.35));border-right:2px solid var(--blue);animation:scan 1.8s linear infinite;pointer-events:none}
 @keyframes scan{from{left:0}to{left:calc(100% + 90px)}}
 .perow{position:relative}
-.peclip{position:absolute;top:5px;height:51px;border-radius:5px;overflow:hidden;background:#3d6fa8;cursor:pointer;min-width:3px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);transition:left .9s cubic-bezier(.2,.8,.2,1),top .9s cubic-bezier(.2,.8,.2,1),background-color .4s}
-.peclip.synced{background:#2e8b57}.peclip.lost{background:#b0413e}.peclip.sel{box-shadow:inset 0 0 0 2px #fff}
-.peclip canvas{position:absolute;left:0;bottom:0;width:100%;height:36px;opacity:.8}
-.peclip b{position:absolute;left:5px;top:1px;right:3px;color:#fff;font-size:11px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.peclip{position:absolute;height:calc(var(--h) - 4px);border-radius:3px;overflow:hidden;background:#7479bd;cursor:pointer;min-width:3px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.55);animation:pop .35s ease;transform-origin:left;transition:left .9s cubic-bezier(.2,.8,.2,1),top .9s cubic-bezier(.2,.8,.2,1),background-color .4s}
+@keyframes pop{from{opacity:0;transform:scaleX(.7)}}
+.peclip.synced{background:#2f8a5f}.peclip.lost{background:#a84a45}.peclip.sel{box-shadow:inset 0 0 0 2px #fff}
+.peclip canvas{position:absolute;left:0;bottom:0;width:100%;height:calc(100% - 16px);opacity:.75}
+.peclip b{position:absolute;left:0;top:0;right:0;height:16px;line-height:16px;padding:0 5px;background:rgba(0,0,0,.28);color:#fff;font-size:11px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.peclip i{position:absolute;left:0;bottom:0;height:4px;background:#fff;transition:width .3s linear;display:none}
+.peclip u{position:absolute;left:6px;bottom:8px;font-size:11px;text-decoration:none;color:#fff;background:rgba(0,0,0,.55);border-radius:4px;padding:1px 6px;display:none;font-variant-numeric:tabular-nums}
+.peclip.reading i,.peclip.reading u{display:block}
+.peclip.reading::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 35%,rgba(255,255,255,.3) 50%,transparent 65%);animation:shine 1.4s linear infinite}
 .peempty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:20px;color:var(--muted);pointer-events:none}
 .peempty b{color:var(--text);font-size:17px}
 .pefoot{border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
 .pefoot .key{width:10px;height:10px;border-radius:3px;background:#3d6fa8;margin-left:6px}.pefoot .key.synced{background:#2e8b57}.pefoot .key.lost{background:#b0413e}
-.pefoot label{display:flex;gap:6px;align-items:center} #syncsel{max-width:300px}
-main.wide{max-width:1200px}
+.pefoot label{display:flex;gap:6px;align-items:center} #syncsel{max-width:300px} .pefoot input[type=range]{width:110px}
 footer{text-align:center;color:var(--muted);font-size:12px;margin:28px auto 0;max-width:520px}
 @media (max-width:640px){.media img{width:112px;height:63px}h1{font-size:32px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -130,7 +148,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:28px auto 0;ma
 <body>
 <nav><div class="seg" id="tabs">
   <button data-tab="download" class="on">Download</button>
-  <button data-tab="sync">Sync (Beta)</button>
+  <button data-tab="sync">Sync Buddy</button>
   <button data-tab="history">History</button>
   <button data-tab="settings">Settings</button>
 </div><button class="btn follow" id="follow" title="facebook.com/KaushanOfficial">Follow KAUSHAN</button></nav>
@@ -216,18 +234,21 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:28px auto 0;ma
       <div class="track"><i id="syncbar"></i></div><button class="link" id="synccancel">Cancel</button></div>
     <div class="peview hide" id="syncview">
       <div class="peframes" id="syncframes"></div>
-      <div class="peplay"><button class="btn" id="syncplay">▶ Play</button><b id="synctime">00:00</b>
+      <div class="peplay"><button class="btn" id="syncplay">▶ Play</button>
         <span class="muted" id="synchint">Click the timeline to move. Recordings play on the left, cameras on the right: an echo means out of sync.</span></div>
     </div>
-    <div class="pebody">
-      <div class="pelabels"><div class="peruler" id="syncseq"></div><div id="synclabels"></div></div>
-      <div class="pescroll" id="syncscroll"><div id="synccanvas"><div class="peruler" id="syncruler"></div>
-        <div id="syncrows"></div><div id="synchead"></div></div></div>
+    <div class="pesplit hide" id="syncsplit" title="Drag to resize"></div>
+    <div class="pebar"><b id="synctime">00:00:00</b><span class="ell" id="syncseq">Timeline</span></div>
+    <div class="pewrap">
+      <div class="pebody" id="syncscroll">
+        <div class="pelabels"><div class="peruler"></div><div id="synclabels"></div></div>
+        <div id="synccanvas"><div class="peruler" id="syncruler"></div><div id="syncrows"></div><div id="synchead"></div></div>
+      </div>
       <div class="peempty" id="syncempty"><b>Drag clips, audio or a folder here</b>
-        <span>or use the buttons above, or import a sequence exported from Premiere Pro (File, Export, Final Cut Pro XML)</span></div>
+        <span>Each folder becomes its own layer: Cam 01, Cam 02… and Audio.</span></div>
     </div>
     <div class="pefoot"><span class="key synced"></span>Synced<span class="key lost"></span>No match<span class="key"></span>Not synced yet
-      <span class="grow"></span><span class="ell" id="syncsel"></span><label>Zoom <input type="range" id="synczoom" min="1" max="40" value="1"></label></div>
+      <span class="grow"></span><span class="ell" id="syncsel"></span><label>Track height <input type="range" id="synchigh" min="36" max="140" value="62"></label><label>Zoom <input type="range" id="synczoom" min="0" max="100" value="0"></label><button class="link" id="syncfit">Fit</button></div>
   </div>
   <p class="msg" id="syncmsg"></p>
   <div id="syncproblems"></div>
@@ -422,44 +443,59 @@ async function init(){
   followSync();
   checkUpdates(true).catch(() => {});
 }
-let sync = {revision: -1, rows: [], clips: [], problems: [], phase: ''}, picked = null, following = false;
-const clock = t => { const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = Math.floor(t % 60);
-  return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0'); };
+let counted = 0, sync = {revision: -1, rows: [], clips: [], problems: [], phase: ''}, picked = null, following = false;
+const clock = t => [t / 3600, t / 60 % 60, t % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
+const left = t => t < 60 ? Math.max(1, Math.round(t)) + ' s left' : Math.floor(t / 60) + ' min ' + Math.round(t % 60) + ' s left';
+const LABELS = 132;
 function drawWave(canvas, c, width){
-  const n = c.peaks.length; if(!n) return;
-  canvas.width = Math.max(1, Math.min(4000, Math.round(width))); canvas.height = 36;
+  const n = c.peaks.length;
+  canvas.width = Math.max(1, Math.min(4000, Math.round(width))); canvas.height = 48;
+  if(!n) return;
   const g = canvas.getContext('2d'); g.fillStyle = 'rgba(255,255,255,.85)';
   for(let x = 0; x < canvas.width; x++){
     const at = c.from + (c.to - c.from) * x / canvas.width;
-    const h = Math.max(1, c.peaks[Math.min(n - 1, Math.floor(at * n))] * 0.34);
-    g.fillRect(x, 18 - h / 2, 1, h);
+    const h = Math.max(1, c.peaks[Math.min(n - 1, Math.floor(at * n))] * 0.46);
+    g.fillRect(x, 24 - h / 2, 1, h);
   }
 }
+const trackHeight = () => +$('synchigh').value;
 const clipBoxes = new Map();                      // kept between redraws, so clips can glide into place
 function drawTimeline(){
-  const total = Math.max(10, ...sync.clips.map(c => c.start + c.length)) * 1.02;
-  const room = Math.max(200, $('syncscroll').clientWidth);
-  const scale = room / total * +$('synczoom').value, width = Math.ceil(total * scale);
-  sync.scale = scale; sync.end = Math.max(0, ...sync.clips.map(c => c.start + c.length));
+  sync.end = Math.max(0, ...sync.clips.map(c => c.start + c.length));
+  const total = Math.max(10, sync.end) * 1.02;
+  const room = Math.max(200, $('syncscroll').clientWidth - LABELS);
+  const fit = room / total, scale = Math.min(Math.max(fit, 200), fit * 2 ** (+$('synczoom').value / 11));
+  const width = Math.max(room, Math.ceil(total * scale)), H = trackHeight();
+  sync.scale = scale;
+  $('syncscroll').style.setProperty('--h', H + 'px');
   $('synccanvas').style.width = width + 'px';
-  const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].find(v => v * scale >= 70) || 3600;
+  const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].find(v => v * scale >= 90) || 3600;
+  $('syncruler').style.setProperty('--tick', step * scale / 5 + 'px');
   const marks = [];
-  for(let t = 0; t < total; t += step){ const m = el('span', '', clock(t)); m.style.left = t * scale + 'px'; marks.push(m); }
+  for(let t = 0; t * scale < width; t += step){ const m = el('span', '', clock(t)); m.style.left = t * scale + 'px'; marks.push(m); }
   $('syncruler').replaceChildren(...marks);
-  $('synclabels').replaceChildren(...sync.rows.map(r => { const n = el('div', 'pelabel', r.name);
-    const note = el('div', 'ell', r.note); n.append(note); return n; }));
+  // as in Premiere: picture tracks stacked upwards from V1, sound tracks below
+  const cams = sync.rows.filter(r => r.video).length;
+  const slot = i => sync.rows[i].video ? cams - 1 - i : i;
+  const order = sync.rows.map((r, i) => i).sort((a, b) => slot(a) - slot(b));
+  const first = i => !sync.rows[i].video && slot(i) === cams && cams > 0;
+  $('synclabels').replaceChildren(...order.map(i => { const r = sync.rows[i], n = el('div', 'pelabel' + (first(i) ? ' first-audio' : ''));
+    const text = el('div'); text.append(document.createTextNode(r.name), el('small', 'ell', r.note));
+    n.append(el('em', '', r.video ? 'V' + (i + 1) : 'A' + (i - cams + 1)), text); return n; }));
   const holder = $('syncrows'), seen = new Set(), count = {};
   holder.querySelectorAll('.perow').forEach(r => r.remove());
-  holder.prepend(...sync.rows.map(() => el('div', 'perow')));
+  holder.prepend(...order.map(i => el('div', 'perow' + (first(i) ? ' first-audio' : ''))));
   sync.clips.forEach(c => {
     const key = c.file + ':' + (count[c.file] = (count[c.file] || 0) + 1);
     let box = clipBoxes.get(key);
     if(!box || box.dataset.name !== c.name){ box?.remove(); box = el('div'); box.dataset.name = c.name;
-      box.append(el('canvas'), el('b', '', c.name)); clipBoxes.set(key, box); }
+      box.append(el('canvas'), el('b', '', c.name), el('i'), el('u')); clipBoxes.set(key, box); }
     seen.add(key);
+    box.dataset.file = c.file;
     box.className = 'peclip ' + c.state + (picked === c.file ? ' sel' : '');
     const w = Math.max(3, c.length * scale);
-    box.style.left = c.start * scale + 'px'; box.style.top = c.row * 62 + 5 + 'px'; box.style.width = w + 'px';
+    box.style.left = c.start * scale + 'px'; box.style.width = w + 'px';
+    box.style.top = slot(c.row) * (H + 1) + 2 + (sync.rows[c.row].video || !cams ? 0 : 4) + 'px';
     drawWave(box.firstChild, c, w);
     box.title = c.name + '  ·  starts ' + clock(c.start) + '  ·  ' + clock(c.length) + ' long' +
       (Math.abs(c.drift) >= 0.04 ? '  ·  drifts ' + Math.abs(c.drift).toFixed(2) + ' s by the end' : '') +
@@ -468,12 +504,50 @@ function drawTimeline(){
     if(box.parentNode !== holder) holder.append(box);
   });
   for(const [key, box] of clipBoxes) if(!seen.has(key)){ box.remove(); clipBoxes.delete(key); }
+  // a new layer goes on top, so keep the view there
+  if(sync.rows.length !== sync.shownRows){ sync.shownRows = sync.rows.length; $('syncscroll').scrollTop = 0; }
   $('syncempty').classList.toggle('hide', sync.files > 0);
   $('syncview').classList.toggle('hide', !sync.clips.length);
+  $('syncsplit').classList.toggle('hide', !sync.clips.length);
   $('syncseq').textContent = sync.sequence || 'Timeline';
   $('syncproblems').replaceChildren(...sync.problems.map(p => el('p', 'msg error', p.name + ': ' + p.detail)));
-  player.at = Math.min(player.at, sync.end); showHead();
+  showLoading(); player.at = Math.min(player.at, sync.end); showHead();
 }
+function showLoading(){
+  const loading = sync.loading || {};
+  clipBoxes.forEach(box => {
+    const part = loading[box.dataset.file];
+    box.classList.toggle('reading', part !== undefined);
+    if(part !== undefined){ const p = Math.round(part * 100) + '%'; box.children[2].style.width = p; box.children[3].textContent = p; }
+  });
+}
+// zoom keeping the moment under the pointer (or the playhead) where it is
+function zoomTo(value, at){
+  const box = $('syncscroll'), before = sync.scale || 1;
+  const x = at === undefined ? Math.max(0, Math.min(box.clientWidth - LABELS, player.at * before - box.scrollLeft)) : at;
+  const time = (box.scrollLeft + x) / before;
+  $('synczoom').value = value; drawTimeline(); box.scrollLeft = time * sync.scale - x;
+}
+$('synczoom').oninput = () => zoomTo($('synczoom').value);
+$('synchigh').oninput = drawTimeline;
+$('syncfit').onclick = () => zoomTo(0);
+$('syncscroll').addEventListener('wheel', e => {
+  if(!(e.altKey || e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  zoomTo(+$('synczoom').value - Math.sign(e.deltaY || e.deltaX) * 4, e.clientX - $('syncscroll').getBoundingClientRect().left - LABELS);
+}, {passive: false});
+document.addEventListener('keydown', e => {
+  if(!$('sync').classList.contains('on') || e.metaKey || e.ctrlKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if(e.key === '=' || e.key === '+') zoomTo(+$('synczoom').value + 8);
+  else if(e.key === '-') zoomTo(+$('synczoom').value - 8);
+  else if(e.key === '\\') zoomTo(0);
+});
+$('syncsplit').onpointerdown = e => {
+  const bar = $('syncsplit'), from = e.clientY, was = $('syncframes').offsetHeight;
+  bar.setPointerCapture(e.pointerId);
+  bar.onpointermove = m => { $('syncframes').style.setProperty('--view', Math.max(60, Math.min(innerHeight * .55, was + m.clientY - from)) + 'px'); };
+  bar.onpointerup = () => { bar.onpointermove = null; drawTimeline(); };
+};
 
 // ---- playback: sound is mixed from the timeline in short pieces, pictures are stills from each camera
 const PIECE = 12, player = {on: false, at: 0, ctx: null, run: 0, sources: [], from: 0, start: 0, queued: 0, asking: false};
@@ -505,7 +579,7 @@ async function play(){
     if(player.at >= sync.end){ player.at = sync.end; pause(); showHead(); return; }
     showHead(); pictures();
     const x = player.at * sync.scale, box = $('syncscroll');
-    if(x < box.scrollLeft || x > box.scrollLeft + box.clientWidth - 20) box.scrollLeft = x - 20;
+    if(x < box.scrollLeft || x > box.scrollLeft + box.clientWidth - LABELS - 20) box.scrollLeft = x - 20;
     requestAnimationFrame(tick);
     if(!player.asking && from + player.queued * PIECE < sync.end && player.at > from + player.queued * PIECE - 5){
       player.asking = true;
@@ -560,10 +634,14 @@ async function followSync(){
       const running = s.phase === 'running';
       $('syncbusy').classList.toggle('hide', !(running || s.reading));
       $('synccancel').classList.toggle('hide', !running);
-      $('syncnote').textContent = running ? s.message : 'Reading your files… ' + s.read + ' of ' + s.files;
-      $('syncbar').style.width = Math.round((running ? s.progress : s.read / (s.files || 1)) * 100) + '%';
+      const percent = Math.round((running ? s.progress : s.percent || 0) * 100);
+      $('syncnote').textContent = (running ? s.message + '… ' : 'Reading your files… ') + percent + '%' +
+        (running || !s.files ? '' : '  ·  ' + s.read + ' of ' + s.files + ' files') + (s.eta ? '  ·  about ' + left(s.eta) : '');
+      $('syncbar').style.width = percent + '%';
+      const moved = s.phase !== phase || s.files !== counted; counted = s.files;
       document.querySelector('.pe').classList.toggle('syncing', running);
-      if(changed){ pause(); drawTimeline(); if(sync.clips.length) pictures(); }
+      if(changed){ if(moved) pause(); drawTimeline(); if(sync.clips.length && !player.on) pictures(); }
+      else showLoading();
       if(changed || phase !== s.phase){ $('syncmsg').textContent = running ? '' : s.message;
         $('syncmsg').classList.toggle('error', s.phase === 'error'); }
       syncButtons();
@@ -593,12 +671,11 @@ $('syncgo').onclick = async () => {
 $('synccancel').onclick = () => api().sync_cancel();
 $('syncxml').onclick = async () => { const r = await api().sync_export();
   if(r.error) syncSay(r.error, true); else if(r.saved) syncSay('Saved ' + r.saved + '. In Premiere Pro: File, Import.'); };
-$('synczoom').oninput = drawTimeline;
 window.addEventListener('resize', () => { if($('sync').classList.contains('on')) drawTimeline(); });
 $('tabs').onclick = e => { const t = e.target.dataset.tab; if(!t) return;
   if(t !== 'sync') pause();
   mark($('tabs'), 'tab', t); document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === t)); scrollTo(0, 0);
-  document.querySelector('main').classList.toggle('wide', t === 'sync'); if(t === 'sync'){ drawTimeline(); syncButtons(); } };
+  document.body.classList.toggle('editing', t === 'sync'); if(t === 'sync'){ drawTimeline(); syncButtons(); } };
 $('form').onsubmit = e => { e.preventDefault(); lookup(false); };
 $('url').addEventListener('paste', () => setTimeout(() => lookup(false), 0));
 $('whole').onclick = () => lookup(true);
