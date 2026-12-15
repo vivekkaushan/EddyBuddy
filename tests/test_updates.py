@@ -12,9 +12,9 @@ from kdownloader import installer, updates
 
 class UpdateTests(unittest.TestCase):
     def test_asset_per_computer(self):
-        self.assertEqual(updates.asset_name("win32", "AMD64"), "K-Downloader-Windows-Setup.exe")
-        self.assertEqual(updates.asset_name("darwin", "arm64"), "K-Downloader-macOS-Apple-Silicon.zip")
-        self.assertEqual(updates.asset_name("darwin", "x86_64"), "K-Downloader-macOS-Intel.zip")
+        self.assertEqual(updates.asset_name("win32", "AMD64"), "EdyBuddy-Windows-Setup.exe")
+        self.assertEqual(updates.asset_name("darwin", "arm64"), "EdyBuddy-macOS-Apple-Silicon.zip")
+        self.assertEqual(updates.asset_name("darwin", "x86_64"), "EdyBuddy-macOS-Intel.zip")
 
     def test_only_verified_project_files_are_downloaded(self):
         with tempfile.TemporaryDirectory() as tmp:

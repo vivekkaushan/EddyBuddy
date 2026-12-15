@@ -8,9 +8,9 @@ Download YouTube, Instagram, Pinterest, Facebook and TikTok videos that open str
 
 | Your computer | |
 |---|---|
-| **Windows 10 / 11** | **[Download for Windows](https://github.com/vivekkaushan/K-Downloader/releases/latest/download/K-Downloader-Windows-Setup.exe)** |
-| **Mac with Apple chip** (M1 and later) | **[Download for Mac](https://github.com/vivekkaushan/K-Downloader/releases/latest/download/K-Downloader-macOS-Apple-Silicon.dmg)** |
-| **Intel Mac** | **[Download for Intel Mac](https://github.com/vivekkaushan/K-Downloader/releases/latest/download/K-Downloader-macOS-Intel.dmg)** |
+| **Windows 10 / 11** | **[Download for Windows](https://github.com/vivekkaushan/K-Downloader/releases/latest/download/EdyBuddy-Windows-Setup.exe)** |
+| **Mac with Apple chip** (M1 and later) | **[Download for Mac](https://github.com/vivekkaushan/K-Downloader/releases/latest/download/EdyBuddy-macOS-Apple-Silicon.dmg)** |
+| **Intel Mac** | **[Download for Intel Mac](https://github.com/vivekkaushan/K-Downloader/releases/latest/download/EdyBuddy-macOS-Intel.dmg)** |
 
 Install once. After that the app tells you when there is a new version and **updates itself**.
 

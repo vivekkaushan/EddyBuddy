@@ -273,6 +273,12 @@ jobs:
             echo "v$VERSION is already released; raise VERSION.txt to publish a new one."
             exit 0
           fi
+          # Files people see are named EdyBuddy-*. Older installed apps still look for the old
+          # K-Downloader-* names when they update themselves, so those two kinds stay as well.
+          cd release-files
+          for f in K-Downloader-*; do cp "$f" "EdyBuddy-${f#K-Downloader-}"; done
+          rm -f K-Downloader-*.dmg
+          cd ..
           ls -l release-files
           gh release create "v$VERSION" release-files/* --target "$GITHUB_SHA" --latest \
             --title "EdyBuddy $VERSION" \
