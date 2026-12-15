@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, Optional
 
-from .constants import REPO_URL
+from .constants import OLD_REPO_URL, REPO_URL
 from .netutil import https_context
 
 BUNDLE_ID = "com.kaushan.kdownloader"
@@ -49,7 +49,7 @@ def can_install() -> bool:
 
 
 def download(url: str, digest: str, folder: Path, progress: Callable[[float], None]) -> Path:
-    if not url.startswith(REPO_URL + "/releases/download/"):
+    if not url.startswith(tuple(base + "/releases/download/" for base in (REPO_URL, OLD_REPO_URL))):
         raise UpdateError("The update link isn't from the EdyBuddy project.")
     if not digest.startswith("sha256:"):
         raise UpdateError("The update can't be verified, so it wasn't installed.")

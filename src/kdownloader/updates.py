@@ -52,7 +52,7 @@ def check_for_updates(current: str = __version__, endpoint: str = UPDATE_API_URL
         return UpdateResult("disabled", message="No update endpoint is configured.")
     request = urllib.request.Request(endpoint, headers={
         "Accept": "application/vnd.github+json",
-        "User-Agent": f"K-Downloader/{current}",
+        "User-Agent": f"EdyBuddy/{current}",
     })
     try:
         with urllib.request.urlopen(request, timeout=timeout, context=https_context()) as resp:  # nosec - fixed https endpoint
