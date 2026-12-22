@@ -283,6 +283,15 @@ class Api:
     def mc_swap(self, index: int) -> dict:
         return self._sync.multicam_swap(int(index))
 
+    def mc_split_add(self, cams: list, start: float, end: float, border: bool = True) -> dict:
+        try:
+            return self._sync.multicam_split_add(cams, start, end, border)
+        except syncer.SyncError as exc:
+            return {"error": str(exc)}
+
+    def mc_split_remove(self, index: int) -> dict:
+        return self._sync.multicam_split_remove(int(index))
+
     def mc_frames(self, at: float) -> list:
         return [{"name": f["name"], "active": f["active"], "image": base64.b64encode(f["image"]).decode("ascii")}
                 for f in self._sync.multicam_frames(float(at))]

@@ -3,6 +3,7 @@ What's new in 3.8.8:
 - Drag on the timeline to scrub through your clips.
 - Undo and Redo (Cmd/Ctrl+Z) in Sync Buddy and Multicam Buddy.
 - Multicam cuts feel more natural, and the Cut speed slider shows how long shots will be.
+- Split screen in Multicam Buddy: put two or three cameras side by side and export it to Premiere as layers you can still adjust.
 - New Feedback tab: send an idea or a bug straight from the app.
 - A video that needs a sign-in no longer stops a whole playlist.
 

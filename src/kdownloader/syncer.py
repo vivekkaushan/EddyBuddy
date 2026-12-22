@@ -24,7 +24,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
-from . import multicam, premiere
+from . import multicam, premiere, splitscreen
 
 RATE = 8000                 # analysis sample rate
 HOP = 80                    # 10 ms
@@ -103,6 +103,7 @@ class Cut:
     vkey: Optional[str] = None      # picture track, None for sound only
     akey: Optional[str] = None      # sound track, None when the sound was removed
     at: Optional[float] = None      # where it sat in the imported sequence
+    motion: Optional[tuple] = None  # split screen: (scale, move, crop)
 
 
 @dataclass
@@ -143,8 +144,8 @@ def _lane_names(lanes: List[tuple]) -> List[str]:
     """
     names, numbers, seen, counts = [], {}, {}, {True: 0, False: 0}
     for key, video in lanes:
-        if key == PROGRAM:
-            names.append("Multicam")
+        if str(key).startswith(PROGRAM):
+            names.append("Multicam" if key == PROGRAM else f"Split screen {key[len(PROGRAM):]}")
             continue
         if (key, video) not in numbers or not video:
             counts[video] += 1
@@ -580,7 +581,7 @@ def _lanes(items: list) -> List[list]:
 
 
 def to_xml(plan: Plan, name: str = "EdyBuddy sync", cuts: Optional[List[Cut]] = None,
-           fps: float = 0.0, size: Tuple[int, int] = (0, 0)) -> str:
+           fps: float = 0.0, size: Tuple[int, int] = (0, 0), overlays: Optional[list] = None) -> str:
     if cuts is None:
         cuts = [default_cut(i, m) for i, m in enumerate(plan.media)]
     fps = fps or sequence_fps(plan.media)
@@ -659,8 +660,23 @@ def to_xml(plan: Plan, name: str = "EdyBuddy sync", cuts: Optional[List[Cut]] = 
                 recorders += 1
                 sound_names.append(f"Audio {recorders:02d}")
     video_tracks = "".join(
-        f'<track MZ.TrackName="{title}">' + "".join(clip(f"v-{n}", n, s, e, "") for s, e, n in lane) + "</track>"
+        f'<track MZ.TrackName="{title}">' + "".join(clip(f"v-{n}", n, s, e, splitscreen.filters(width, cuts[n].motion) if cuts[n].motion else "")
+                                                  for s, e, n in lane) + "</track>"
         for title, lane in zip(video_names, video_lanes))
+    # still pictures on top of everything: (path, start, end) in seconds
+    stills = ""
+    for k, (path, begin, finish) in enumerate(overlays or []):
+        start, end = frames(begin), max(frames(begin) + 1, frames(finish))
+        known = next((j for j, other in enumerate(overlays[:k]) if other[0] == path), None)
+        tag = f'<file id="still-{known}"/>' if known is not None else (
+            f'<file id="still-{k}"><name>{escape(os.path.basename(path))}</name><pathurl>{escape(_url(path))}</pathurl>{rate}'
+            f"<media><video><samplecharacteristics><width>{width}</width><height>{height}</height>"
+            "</samplecharacteristics></video></media></file>")
+        stills += (f'<clipitem id="s-{k}"><name>{escape(os.path.basename(path))}</name><enabled>TRUE</enabled>'
+                   f"<duration>{frames(3600)}</duration>{rate}<start>{start}</start><end>{end}</end>"
+                   f"<in>0</in><out>{end - start}</out><alphatype>straight</alphatype>{tag}</clipitem>")
+    if stills:
+        video_tracks += f'<track MZ.TrackName="Split screen frame">{stills}</track>'
     audio_tracks = ""
     for position, (lane, channel) in enumerate(audio_lanes):
         title = sound_names[position // 2]
@@ -1170,6 +1186,7 @@ class Session:
         shots = multicam.edit(built, RATE, fps, style, float(pace), names.index(wide) if wide in names else None)
         with self._lock:
             made = {"style": style, "pace": float(pace), "wide": wide if wide in names else "",
+                    "splits": (self.edit or {}).get("splits", []),
                     "shots": [{"start": s.start, "end": s.end, "cam": s.camera} for s in shots]}
             if self.edit and self.edit != made:
                 self._remember()
@@ -1184,10 +1201,40 @@ class Session:
                    "undo": bool(self._undo), "redo": bool(self._redo)}
             if self.edit and cameras:
                 shots = self.edit["shots"]
-                out.update(shots=shots, settings={k: self.edit[k] for k in ("style", "pace", "wide")},
+                out.update(shots=shots, splits=self.edit.get("splits", []), settings={k: self.edit[k] for k in ("style", "pace", "wide")},
                            cuts=max(0, len(shots) - 1),
                            average=(sum(s["end"] - s["start"] for s in shots) / len(shots)) if shots else 0.0)
             return out
+
+    def multicam_split_add(self, cams: List[int], start: float, end: float, border: bool = True) -> dict:
+        """Show these cameras side by side from ``start`` to ``end``, as far as all of them were recording."""
+        with self._lock:
+            _, cameras = self._cameras()
+            if not self.edit or not cameras:
+                raise SyncError("Make the multicam edit first.")
+            cams = [c for c in dict.fromkeys(int(c) for c in cams) if 0 <= c < len(cameras)]
+            if not 2 <= len(cams) <= splitscreen.MOST:
+                raise SyncError(f"Pick two or {splitscreen.MOST} cameras for the split screen.")
+            ranges = [(float(start), float(end))]
+            for c in cams:          # keep only the stretches every chosen camera recorded
+                ranges = [(max(a, at), min(b, at + cut.tout - cut.tin)) for a, b in ranges
+                          for cut, at, _ in cameras[c][1] if min(b, at + cut.tout - cut.tin) - max(a, at) > 0.2]
+            if not ranges:
+                raise SyncError("Those cameras weren't all recording there.")
+            self._remember()
+            kept = [s for s in self.edit.get("splits", [])
+                    if not any(s["start"] < b and a < s["end"] for a, b in ranges)]
+            made = [{"start": a, "end": b, "cams": cams, "border": bool(border)} for a, b in ranges]
+            self.edit["splits"] = sorted(kept + made, key=lambda s: s["start"])
+        return self.multicam_state()
+
+    def multicam_split_remove(self, index: int) -> dict:
+        with self._lock:
+            splits = (self.edit or {}).get("splits", [])
+            if 0 <= index < len(splits):
+                self._remember()
+                del self.edit["splits"][index]
+        return self.multicam_state()
 
     def multicam_swap(self, index: int) -> dict:
         """Show the next camera that was recording during this whole shot."""
@@ -1229,6 +1276,22 @@ class Session:
                 cuts.append(Cut(cut.file, cut.tin + lo - at, cut.tin + hi - at, PROGRAM, None))
         return cuts
 
+    def _split_cuts(self, cameras: list, size: Tuple[int, int]) -> Tuple[List[Cut], List[tuple]]:
+        """The camera layers of every split screen, and which frame picture goes over each."""
+        cuts, frames = [], []
+        for split in (self.edit or {}).get("splits", []):
+            panels = len(split["cams"])
+            for panel, cam in enumerate(split["cams"]):
+                for cut, at, m in cameras[cam][1]:
+                    lo, hi = max(split["start"], at), min(split["end"], at + cut.tout - cut.tin)
+                    if hi > lo:
+                        motion = splitscreen.place(*size, (m.width, m.height), panel, panels)
+                        cuts.append(Cut(cut.file, cut.tin + lo - at, cut.tin + hi - at, f"{PROGRAM}{panel + 1}",
+                                        None, motion=motion))
+            if split.get("border", True):
+                frames.append((panels, split["start"], split["end"]))
+        return cuts, frames
+
     def multicam_frames(self, at: float) -> List[dict]:
         """A small picture from every camera that is recording at ``at``; the one in the edit is marked."""
         with self._lock:
@@ -1255,13 +1318,24 @@ class Session:
             raise SyncError("The files changed. Sync them again first.")
         seq = self.imported or {}
         name = f"{seq['name']} (synced)" if seq else Path(target).stem
+        size = (seq.get("width", 0), seq.get("height", 0))
+        if not all(size):
+            size = next(((m.width, m.height) for m in media if m.has_video), (1920, 1080))
+        frames: list = []
         if multicam_edit:
             if not self.edit:
                 raise SyncError("Make the multicam edit first.")
-            cuts = cuts + self._program(media, self._cameras()[1])
+            cameras = self._cameras()[1]
+            layers, frames = self._split_cuts(cameras, size)
+            cuts = cuts + self._program(media, cameras) + layers
         try:
-            Path(target).write_text(to_xml(self.plan, name, cuts, seq.get("fps", 0.0),
-                                           (seq.get("width", 0), seq.get("height", 0))), encoding="utf-8")
+            overlays, drawn = [], {}
+            for panels, begin, finish in frames:
+                if panels not in drawn:     # the XML points at these pictures, so they stay beside it
+                    drawn[panels] = str(Path(target).with_name(f"{Path(target).stem} split frame {panels}.png"))
+                    splitscreen.draw_frame(drawn[panels], size[0], size[1], panels)
+                overlays.append((drawn[panels], begin, finish))
+            Path(target).write_text(to_xml(self.plan, name, cuts, seq.get("fps", 0.0), size, overlays), encoding="utf-8")
         except OSError as exc:
             raise SyncError("Couldn't save the XML file there. Choose a different folder.") from exc
         return target

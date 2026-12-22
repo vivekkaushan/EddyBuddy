@@ -128,6 +128,10 @@ body.editing section#sync.on,body.editing section#multicam.on{display:flex;flex-
 .peclip.shot{cursor:pointer;background:#4aa8ff;animation:pop .35s ease both;box-shadow:inset 0 0 0 1px rgba(0,0,0,.45)}
 .peclip.shot.now{box-shadow:inset 0 0 0 2px #fff} .peclip.shot b{background:rgba(0,0,0,.3)}
 .peclip.still{animation:none} .peclip.dim{opacity:.6;cursor:default}
+.peframes.split{gap:3px}.peframes.split.border{gap:5px}
+.peframes.split figure{aspect-ratio:var(--share);height:100%}.peframes.split video{width:100%;height:100%;max-width:none;aspect-ratio:auto;object-fit:cover;outline:0}
+.peframes.split.border figure{background:#fff;border-radius:7px;overflow:hidden}
+.chips{display:inline-flex;gap:6px}.chips button{border:2px solid transparent;border-radius:980px;padding:3px 12px;font-size:12px;cursor:pointer;background:var(--fill)}
 .peframes figure.live img{outline:3px solid #ff453a;outline-offset:-3px} .peframes figure.live figcaption{background:#ff453a}
 .peempty .btn{pointer-events:auto;margin-top:6px}
 .pefoot .dot{width:10px;height:10px;border-radius:50%;margin-left:6px}
@@ -282,7 +286,15 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:28px auto 0;ma
       <span class="seg" id="mcstyle"><button data-s="speaker" class="on" title="Cut to whoever is talking">Follow the speaker</button><button data-s="rhythm" title="Rotate through the cameras">Switch on a beat</button></span>
       <label class="mcopt">Cut speed <span>Calm</span><input type="range" id="mcpace" min="0" max="100" value="50" aria-label="How often to cut"><span>Fast</span><span id="mclen"></span></label>
       <label class="mcopt">Wide shot <select id="mcwide" title="Used when nobody is talking"><option value="">None</option></select></label>
+      <button class="btn" id="mcsplit" title="Put cameras side by side">▥ Split screen</button>
       <span class="grow"></span><span class="muted" id="mcstats"></span>
+    </div>
+    <div class="petool hide" id="splitbar">
+      <span class="mcopt">Cameras</span><span id="splitcams" class="chips"></span>
+      <label class="mcopt">From the playhead for <select id="splitlen"><option value="shot">this shot</option><option value="5">5 s</option><option value="10" selected>10 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="all">the whole video</option></select></label>
+      <label class="mcopt"><input type="checkbox" id="splitborder" checked> White divider</label>
+      <button class="btn primary" id="splitadd">Add split screen</button>
+      <span class="muted">Click a split on the timeline to remove it.</span>
     </div>
     <div class="pebusy hide" id="mcbusy"><span class="eq"><i></i><i></i><i></i><i></i></span><span class="muted ell" id="mcnote"></span>
       <div class="track"><i id="mcbar" style="transition-duration:.9s"></i></div></div>
@@ -682,9 +694,13 @@ async function stage(mode){
   }
   const at = player.at, box = $(mode === 'mc' ? 'mcframes' : 'syncframes');
   let now = film[mode].filter(c => c.start <= at && at < c.start + c.length);
-  if(mode === 'mc') now.sort((a, b) => a.cam - b.cam); else now = now.slice(0, 4);
+  const split = mode === 'mc' ? (mc.splits || []).find(s => s.start <= at && at < s.end) : null;
+  if(split) now = split.cams.map(n => now.find(c => c.cam === n)).filter(Boolean);
+  else if(mode === 'mc') now.sort((a, b) => a.cam - b.cam); else now = now.slice(0, 4);
+  box.classList.toggle('split', !!split); box.classList.toggle('border', !!split && split.border);
+  if(split) box.style.setProperty('--share', (16 / 9) / split.cams.length);
   if(now.some(c => noPlay.has(c.url))) return false;
-  const key = now.map(c => c.url + '@' + c.tin).join('|') || 'none';
+  const key = (split ? 's ' : '') + now.map(c => c.url + '@' + c.tin).join('|') || 'none';
   if(box.dataset.key !== key || (now.length && !(now[0].fig && now[0].fig.parentNode === box))){
     box.querySelectorAll('video').forEach(v => v.pause());
     now.forEach(c => {
@@ -702,7 +718,7 @@ async function stage(mode){
   now.forEach(c => {
     follow(c.video, Math.max(0, c.tin + at - c.start));
     if(mode !== 'mc') return;
-    const live = !!shot && shot.cam === c.cam;
+    const live = !split && !!shot && shot.cam === c.cam;
     c.fig.classList.toggle('live', live); c.caption.textContent = live ? c.name + '  ·  on air' : c.name;
   });
   return true;
@@ -786,10 +802,34 @@ const camIndex = name => { const m = /Cam (\d+)/.exec(name); return m ? +m[1] - 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 async function mcRefresh(){
   const r = await api().mc_state();
-  Object.assign(mc, r, {shots: r.shots || []});
+  Object.assign(mc, r, {shots: r.shots || [], splits: r.splits || []});
   mcControls(); mcHistory();
   if(r.ready && !mc.shots.length && sync.phase === 'done') return mcRun(); else mcDraw(false);
 }
+const picks = new Set([0, 1]);
+function splitChips(){
+  $('splitcams').replaceChildren(...mc.cams.map((name, n) => {
+    const b = el('button', '', name);
+    const paint = () => { b.style.borderColor = picks.has(n) ? camColor(n) : 'transparent'; b.textContent = (picks.has(n) ? '✓ ' : '') + name; };
+    paint(); b.onclick = () => { picks.has(n) ? picks.delete(n) : picks.add(n); paint(); };
+    return b;
+  }));
+}
+async function splitDone(r){
+  if(r.error){ $('mcmsg').textContent = r.error; $('mcmsg').classList.add('error'); return; }
+  $('mcmsg').textContent = ''; $('mcmsg').classList.remove('error');
+  Object.assign(mc, r, {shots: r.shots || [], splits: r.splits || []});
+  mcHistory(); mcDraw(false); mcPictures();
+}
+$('mcsplit').onclick = () => { if(!mc.ready) return; splitChips(); $('splitbar').classList.toggle('hide'); };
+$('splitadd').onclick = async () => {
+  const len = $('splitlen').value, at = player.at;
+  const shot = mc.shots.find(s => s.start <= at && at < s.end);
+  let from = at, to = at + +len;
+  if(len === 'all'){ from = 0; to = mc.end; }
+  else if(len === 'shot'){ if(!shot) return; from = shot.start; to = shot.end; }
+  await splitDone(await api().mc_split_add([...picks].filter(n => n < mc.cams.length).sort(), from, to, $('splitborder').checked));
+};
 function mcHistory(){ $('mcundo').disabled = !mc.undo; $('mcredo').disabled = !mc.redo; }
 function mcControls(){
   const wide = $('mcwide'); wide.replaceChildren(el('option', '', 'None'), ...mc.cams.map(c => el('option', '', c)));
@@ -809,7 +849,7 @@ async function mcRun(){
   pe.classList.remove('syncing'); $('mcbusy').classList.add('hide');
   if(r.error){ $('mcmsg').textContent = r.error; $('mcmsg').classList.add('error'); return; }
   $('mcmsg').textContent = ''; $('mcmsg').classList.remove('error');
-  Object.assign(mc, r, {shots: r.shots || []});
+  Object.assign(mc, r, {shots: r.shots || [], splits: r.splits || []});
   mc.wide = (r.settings || {}).wide || ''; mcHistory(); mcDraw(true); mcPictures();
 }
 let mcTimer;
@@ -836,14 +876,15 @@ function mcDraw(fresh){
   // the finished edit on top, then the cameras (V1 at the bottom of them), then the recordings
   const cams = sync.rows.filter(r => r.video).length;
   const slot = i => 1 + (sync.rows[i].video ? cams - 1 - i : i);
-  const order = [-1, ...sync.rows.map((r, i) => i).sort((a, b) => slot(a) - slot(b))];
+  const splits = mc.splits || [], lead = splits.length ? 1 : 0;      // the split row sits on top
+  const order = [...(lead ? [-2] : []), -1, ...sync.rows.map((r, i) => i).sort((a, b) => slot(a) - slot(b))];
   const first = i => i >= 0 && !sync.rows[i].video && slot(i) === cams + 1;
-  $('mclabels').replaceChildren(...order.map(i => { const r = i < 0 ? {name: 'Multicam', note: mc.shots.length + ' shots', video: true} : sync.rows[i];
+  $('mclabels').replaceChildren(...order.map(i => { const r = i === -2 ? {name: 'Split screen', note: splits.length + ' added', video: true} : i < 0 ? {name: 'Multicam', note: mc.shots.length + ' shots', video: true} : sync.rows[i];
     const n = el('div', 'pelabel' + (first(i) ? ' first-audio' : '')), text = el('div');
     text.append(document.createTextNode(r.name), el('small', 'ell', r.note));
-    n.append(el('em', '', i < 0 ? 'V' + (cams + 1) : r.video ? 'V' + (i + 1) : 'A' + (i - cams + 1)), text); return n; }));
+    n.append(el('em', '', i === -2 ? 'V' + (cams + 2) : i < 0 ? 'V' + (cams + 1) : r.video ? 'V' + (i + 1) : 'A' + (i - cams + 1)), text); return n; }));
   const holder = $('mcrows'); holder.replaceChildren(...order.map(i => el('div', 'perow' + (first(i) ? ' first-audio' : ''))));
-  const top = (sl, extra) => sl * (H + 1) + 2 + extra;
+  const top = (sl, extra) => (sl + lead) * (H + 1) + 2 + extra;
   sync.clips.forEach(c => {
     const row = sync.rows[c.row], n = camIndex(row.name), w = Math.max(3, c.length * scale);
     const box = el('div', 'peclip still dim'), canvas = el('canvas');
@@ -859,6 +900,14 @@ function mcDraw(fresh){
     box.onclick = async () => { Object.assign(mc, await api().mc_swap(k), {shots: (await api().mc_state()).shots}); mcHistory(); mcDraw(false); mcPictures(); };
     holder.append(box); return box;
   });
+  splits.forEach((s, k) => {
+    const box = el('div', 'peclip shot still'), names = s.cams.map(n => mc.cams[n]).join(' + ');
+    box.append(el('b', '', names));
+    box.style.cssText = `left:${s.start * scale}px;width:${Math.max(3, (s.end - s.start) * scale)}px;top:2px;background:linear-gradient(90deg,${s.cams.map((n, j) => `${camColor(n)} ${j * 100 / s.cams.length}% ${(j + 1) * 100 / s.cams.length}%`).join(',')})`;
+    box.title = 'Split screen: ' + names + '  ·  ' + clock(s.start) + ' to ' + clock(s.end) + '  ·  click to remove';
+    box.onclick = async () => { await splitDone(await api().mc_split_remove(k)); };
+    holder.append(box);
+  });
   mc.shown = -2; player.at = Math.min(player.at, mc.end); showHead();
 }
 function mcNow(){
@@ -870,7 +919,7 @@ function mcNow(){
 let mcFraming = false, mcAgain = false, mcShownAt = 0;
 async function mcPictures(){
   if(await stage('mc')) return;
-  $('mcframes').dataset.key = '';
+  $('mcframes').dataset.key = ''; $('mcframes').classList.remove('split', 'border');
   if(mcFraming){ mcAgain = true; return; }
   if(player.on && Date.now() - mcShownAt < 250) return;
   mcFraming = true;
