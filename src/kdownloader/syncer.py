@@ -8,6 +8,7 @@ matches are chained into one timeline. Nothing leaves the computer.
 
 from __future__ import annotations
 
+import copy
 import logging
 import os
 import re
@@ -46,6 +47,9 @@ PROGRAM = "\uffffMulticam"      # the track key of the finished multicam edit: s
 EXTENSIONS = ("mp4", "mov", "m4v", "mkv", "avi", "mts", "m2ts", "mxf", "webm",
               "wav", "mp3", "m4a", "aac", "flac", "ogg", "opus", "aif", "aiff")
 AUDIO_EXTENSIONS = EXTENSIONS[9:]
+
+
+UNDO_STEPS = 30
 
 
 class SyncError(Exception):
@@ -710,7 +714,49 @@ class Session:
         self._reader: Optional[threading.Thread] = None
         self._stop = threading.Event()
         self._cache: dict = {}
+        self._undo: list = []
+        self._redo: list = []
         self._set_empty()
+
+    # -- undo
+
+    def _snapshot(self) -> dict:
+        return {"paths": list(self.paths), "bad": dict(self.bad), "imported": self.imported,
+                "info": dict(self._info), "cache": dict(self._cache), "done": dict(self._done),
+                "plan": self.plan, "phase": "" if self.phase == "running" else self.phase,
+                "message": self.message, "progress": self.progress, "edit": copy.deepcopy(self.edit)}
+
+    def _remember(self, before: Optional[dict] = None) -> None:
+        """Keep how things were, so the last change can be undone."""
+        self._undo.append(before or self._snapshot())
+        del self._undo[:-UNDO_STEPS]
+        self._redo.clear()
+
+    def _restore(self, snap: dict) -> None:
+        self.paths, self.bad = list(snap["paths"]), dict(snap["bad"])
+        self.imported = snap["imported"]
+        self._info = {**snap["info"], **self._info}
+        self._cache.update({k: v for k, v in snap["cache"].items() if k not in self._cache})
+        self._done = {**snap["done"], **self._done}
+        self.plan, self.phase, self.eta = snap["plan"], snap["phase"], None
+        self.message, self.progress = snap["message"], snap["progress"]
+        self.edit = copy.deepcopy(snap["edit"])
+        self.revision += 1
+
+    def _step(self, source: list, target: list) -> bool:
+        with self._lock:
+            if self.running or not source:
+                return False
+            target.append(self._snapshot())
+            self._restore(source.pop())
+        self._read_in_background()
+        return True
+
+    def undo(self) -> bool:
+        return self._step(self._undo, self._redo)
+
+    def redo(self) -> bool:
+        return self._step(self._redo, self._undo)
 
     def _set_empty(self) -> None:
         self.paths: List[str] = []
@@ -741,6 +787,7 @@ class Session:
             new = [p for p in gather(paths) if p not in self.paths]
             if not new:
                 return
+            self._remember()
             self.paths += new
             self.revision += 1
             self._reset()
@@ -751,6 +798,7 @@ class Session:
         with self._lock:
             if self.running:
                 return
+            self._remember()
             self._set_empty()
             self.imported = sequence
             self.paths = list(dict.fromkeys(c["path"] for c in sequence["cuts"]))
@@ -762,6 +810,7 @@ class Session:
     def remove(self, index: int) -> None:
         with self._lock:
             if not self.running and 0 <= index < len(self.paths):
+                self._remember()
                 gone = self.paths.pop(index)
                 self.bad.pop(gone, None)
                 self._info.pop(gone, None)
@@ -773,7 +822,8 @@ class Session:
 
     def clear(self) -> None:
         with self._lock:
-            if not self.running:
+            if not self.running and self.paths:
+                self._remember()
                 self._set_empty()
 
     def _pending(self) -> Optional[str]:
@@ -888,6 +938,7 @@ class Session:
         with self._lock:
             if self.running:
                 return
+            self._before_sync = self._snapshot()
             self._reset()
             self.phase = "running"
             self._stop = threading.Event()
@@ -932,8 +983,10 @@ class Session:
             logging.getLogger(__name__).exception("Sync failed")
             self.phase, self.message = "error", "Something went wrong while syncing these files."
         else:
-            self.plan, self.progress = plan, 1.0
-            self.revision += 1
+            with self._lock:
+                self._remember(self._before_sync)
+                self.plan, self.progress = plan, 1.0
+                self.revision += 1
             synced = sum(p.matched for p in plan.placements)
             left, skipped = len(usable) - synced, len(self.paths) - len(usable)
             if not synced:
@@ -973,6 +1026,7 @@ class Session:
         with self._lock:
             out = {"phase": self.phase, "progress": self.progress, "message": self.message,
                    "revision": self.revision, "reading": self._pending() is not None,
+                   "undo": bool(self._undo) and not self.running, "redo": bool(self._redo) and not self.running,
                    "files": len(self.paths), "sequence": (self.imported or {}).get("name", ""),
                    "read": sum(p in self._cache or p in self.bad for p in self.paths), "eta": self.eta}
             if out["reading"] and not self.running:
@@ -1064,6 +1118,18 @@ class Session:
             return [{"name": m.name, "image": image}
                     for (m, _), image in zip(showing, pool.map(lambda item: self._still(*item), showing))]
 
+    def preview_clips(self, multicam_view: bool = False) -> List[dict]:
+        """Every video piece on the timeline (or of the multicam cameras), for the player."""
+        with self._lock:
+            if multicam_view:
+                return [{"cam": n, "name": name, "path": m.path, "start": at, "length": cut.tout - cut.tin,
+                         "tin": cut.tin}
+                        for n, (name, clips) in enumerate(self._cameras()[1]) for cut, at, m in clips]
+            media, spots = self._placed()
+            return [{"cam": -1, "name": media[c.file].name, "path": media[c.file].path, "start": start,
+                     "length": c.tout - c.tin, "tin": c.tin}
+                    for c, start in spots if c.vkey and media[c.file].has_video]
+
     def _still(self, m: Media, t: float, width: int = 320) -> bytes:
         cmd = [self.ffmpeg, "-v", "error", "-nostdin", "-ss", f"{max(0.0, t):.3f}", "-an", "-sn", "-dn", "-i", m.path,
                "-frames:v", "1", "-vf", f"scale={width}:-2", "-q:v", "6", "-f", "image2pipe", "-c:v", "mjpeg", "-"]
@@ -1103,15 +1169,19 @@ class Session:
         style = style if style in multicam.STYLES else "speaker"
         shots = multicam.edit(built, RATE, fps, style, float(pace), names.index(wide) if wide in names else None)
         with self._lock:
-            self.edit = {"style": style, "pace": float(pace), "wide": wide if wide in names else "",
-                         "shots": [{"start": s.start, "end": s.end, "cam": s.camera} for s in shots]}
+            made = {"style": style, "pace": float(pace), "wide": wide if wide in names else "",
+                    "shots": [{"start": s.start, "end": s.end, "cam": s.camera} for s in shots]}
+            if self.edit and self.edit != made:
+                self._remember()
+            self.edit = made
         return self.multicam_state()
 
     def multicam_state(self) -> dict:
         with self._lock:
             _, cameras = self._cameras()
             names = [name for name, _ in cameras]
-            out = {"ready": bool(cameras), "cams": names, "shots": [], "settings": {}}
+            out = {"ready": bool(cameras), "cams": names, "shots": [], "settings": {},
+                   "undo": bool(self._undo), "redo": bool(self._redo)}
             if self.edit and cameras:
                 shots = self.edit["shots"]
                 out.update(shots=shots, settings={k: self.edit[k] for k in ("style", "pace", "wide")},
@@ -1125,6 +1195,7 @@ class Session:
             _, cameras = self._cameras()
             if not self.edit or not cameras or not 0 <= index < len(self.edit["shots"]):
                 return self.multicam_state()
+            self._remember()
             shots = self.edit["shots"]
             shot = shots[index]
 

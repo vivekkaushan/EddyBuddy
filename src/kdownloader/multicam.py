@@ -15,7 +15,9 @@ DT = 0.1                    # seconds per step of the analysis
 SMOOTH = 5                  # steps averaged together (half a second)
 MARGIN = 3.0                # dB another camera must be louder by before we cut to it
 QUIET = -20.0               # dB below a camera's loud moments: nobody is talking
-QUIET_STEPS = 15            # how long that lasts before cutting to the wide shot
+QUIET_STEPS = 20            # how long that lasts before cutting to the wide shot
+HOLD_STEPS = 8              # a new voice must carry on this long, so a "mm-hm" doesn't cut away
+LEAD_STEPS = 3              # the cut lands this long after the new voice starts, like an editor's would
 
 STYLES = ("speaker", "rhythm")
 
@@ -45,7 +47,7 @@ class Shot:
 def pace_to_lengths(pace: float) -> Tuple[float, float]:
     """0 = calm (long shots) .. 1 = fast: the shortest and longest a shot may be, in seconds."""
     pace = min(1.0, max(0.0, pace))
-    return 6.0 - 4.5 * pace, 24.0 - 16.0 * pace
+    return 9.0 - 7.0 * pace, 40.0 - 30.0 * pace
 
 
 def _scores(cameras: List[Camera], rate: int, first: float, steps: int):
@@ -81,6 +83,9 @@ def _follow(score, here, min_steps: int, max_steps: int, wide: Optional[int]) ->
     cameras, steps = score.shape
     shots: List[Tuple[int, int, int]] = []
     current, began, quiet = -1, 0, 0
+    challenger, since = -1, 0               # who has started talking instead, and when
+    rng = random.Random(11)
+    limit = max_steps
 
     def close(at: int) -> None:
         if current >= 0 and at > began:
@@ -90,13 +95,19 @@ def _follow(score, here, min_steps: int, max_steps: int, wide: Optional[int]) ->
         present = [c for c in range(cameras) if here[c, t]]
         if not present:
             close(t)
-            current = -1
+            current, challenger = -1, -1
             continue
         voices = [c for c in present if c != wide] or present       # the wide shot is for quiet moments
         best = max(voices, key=lambda c: score[c, t])
         talking = score[best, t] > QUIET
         quiet = 0 if talking else quiet + 1
-        choice = None
+        louder = (talking and current in present and best != current
+                  and (current == wide or score[best, t] - score[current, t] > MARGIN))
+        if not louder:
+            challenger = -1
+        elif best != challenger:
+            challenger, since = best, t
+        choice, at = None, t
         if current < 0:
             choice = wide if wide in present and not talking else best
         elif current not in present:
@@ -104,15 +115,18 @@ def _follow(score, here, min_steps: int, max_steps: int, wide: Optional[int]) ->
         elif t - began >= min_steps:
             if wide in present and current != wide and quiet >= QUIET_STEPS:
                 choice = wide
-            elif talking and best != current and (current == wide or score[best, t] - score[current, t] > MARGIN):
-                choice = best
-            elif t - began >= max_steps:
+            elif louder and t - since + 1 >= HOLD_STEPS:
+                choice = challenger
+                at = min(t, max(since + LEAD_STEPS, began + min_steps))
+            # a long shot is broken at a breath, not in the middle of a word
+            elif t - began >= limit and (not talking or score[current, t] < -8 or t - began >= limit * 1.3):
                 others = [c for c in voices if c != current] or [c for c in present if c != current]
                 if others:
                     choice = max(others, key=lambda c: score[c, t])
         if choice is not None and choice != current:
-            close(t)
-            current, began = choice, t
+            close(at)
+            current, began, challenger = choice, at, -1
+            limit = max(min_steps, int(max_steps * rng.uniform(0.75, 1.15)))   # not like clockwork
     close(steps)
     return shots
 

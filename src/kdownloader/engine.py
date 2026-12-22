@@ -184,7 +184,8 @@ def _fetch_opts(**extra) -> dict:
 def fetch_playlist(url: str, ydl_factory: Callable = yt_dlp.YoutubeDL) -> PlaylistInfo:
     """Read a playlist's title and videos without downloading anything."""
     try:
-        with ydl_factory(_fetch_opts(extract_flat="in_playlist")) as ydl:
+        # ignoreerrors: a video that needs a sign-in is skipped instead of failing the whole list.
+        with ydl_factory(_fetch_opts(extract_flat="in_playlist", ignoreerrors=True)) as ydl:
             info = ydl.extract_info(url, download=False)
     except Exception as exc:  # yt-dlp raises DownloadError / ExtractorError / OSError
         raise FetchError(classify_error(exc)) from exc

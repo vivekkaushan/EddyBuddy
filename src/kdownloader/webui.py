@@ -20,10 +20,11 @@ from typing import Optional
 
 from . import formats, installer, paths, separate, syncer, system, updates, urls
 from .config import SettingsStore, sanitize
-from .constants import APP_NAME, FACEBOOK_URL, MIN_FREE_BYTES, RELEASES_URL, __version__
+from .constants import APP_NAME, FACEBOOK_URL, FEEDBACK_URL, MIN_FREE_BYTES, RELEASES_URL, __version__
 from .engine import (DownloadItem, DownloadManager, FetchError, Status, fetch_playlist,
                      fetch_post, fetch_thumbnail, fetch_video, new_item, summarize)
 from .history import HistoryStore
+from .preview import MediaServer
 from .utils import format_bytes, format_duration, format_eta, format_speed, format_when
 
 log = logging.getLogger("kdownloader")
@@ -48,6 +49,7 @@ class Api:
         self._manager = manager or DownloadManager(self._on_event, ffmpeg_path=self._ffmpeg,
                                                    min_free_bytes=MIN_FREE_BYTES)
         self._window = None
+        self._media = MediaServer()
         self._sync = syncer.Session(self._ffmpeg)
         self._found: dict = {}      # token -> list of EntryInfo from the last lookups
         self._history_version = 0
@@ -127,6 +129,14 @@ class Api:
                 return self._remember("playlist", info.title, info.uploader, info.thumbnail_url, info.entries,
                                       unavailable=info.unavailable)
         except FetchError as exc:
+            if exc.friendly.code == "login" and video.ok and has_list:
+                # A Mix or playlist that needs a sign-in: fall back to the one video in the link.
+                try:
+                    entry = fetch_video(video.url)
+                    return self._remember("video", entry.title, entry.uploader, entry.thumbnail_url, [entry],
+                                          has_list=False)
+                except FetchError:
+                    pass
             return {"error": exc.friendly.message}
         except Exception:
             log.exception("Lookup failed")
@@ -237,6 +247,19 @@ class Api:
 
     def sync_clear(self) -> None:
         self._sync.clear()
+
+    def sync_undo(self) -> bool:
+        return self._sync.undo()
+
+    def sync_redo(self) -> bool:
+        return self._sync.redo()
+
+    def sync_preview_clips(self, multicam: bool = False) -> list:
+        """The timeline's video pieces, each with an address the player can stream it from."""
+        clips = self._sync.preview_clips(bool(multicam))
+        for clip in clips:
+            clip["url"] = self._media.url(clip.pop("path"))
+        return clips
 
     def sync_start(self) -> None:
         self._sync.start()
@@ -423,6 +446,35 @@ class Api:
             self._window.confirm_close = False
             self._window.destroy()
 
+    def send_feedback(self, kind: str, message: str, name: str = "", email: str = "") -> dict:
+        """Send a comment to the developer's form. Only what the person typed is sent, plus the app version."""
+        import urllib.error
+        import urllib.parse
+        import urllib.request
+        from .netutil import https_context
+        message = (message or "").strip()
+        if len(message) < 3:
+            return {"error": "Write a few words first."}
+        if kind not in ("Idea", "Bug", "Praise", "Other"):
+            kind = "Other"
+        data = urllib.parse.urlencode({
+            "formID": FEEDBACK_URL.rsplit("/", 1)[1], "q2_q2_dropdown0": kind,
+            "q3_q3_textarea1": message[:4000], "q4_q4_textbox2": (name or "").strip()[:100],
+            "q5_q5_email3": (email or "").strip()[:200], "q6_q6_textbox4": __version__,
+            "website": ""}).encode()
+        request = urllib.request.Request(FEEDBACK_URL, data=data, headers={"User-Agent": "EdyBuddy"})
+        try:
+            with urllib.request.urlopen(request, timeout=20, context=https_context()) as reply:
+                reply.read(2048)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (301, 302, 303):
+                log.warning("Feedback rejected: %s", exc.code)
+                return {"error": "Couldn't send that. Try again in a moment."}
+        except Exception:
+            log.warning("Feedback could not be sent", exc_info=True)
+            return {"error": "Couldn't reach the internet. Check your connection and try again."}
+        return {"ok": True}
+
     def open_link(self, name: str) -> None:
         url = {"facebook": FACEBOOK_URL, "releases": RELEASES_URL}.get(name)
         if url:
@@ -445,5 +497,6 @@ def run() -> None:
         webview.start(listen_for_drops)
     finally:
         api._manager.shutdown()
+        api._media.close()
 
 

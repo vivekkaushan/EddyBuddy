@@ -2,7 +2,7 @@
 
 APP_NAME = "EdyBuddy"
 PUBLISHER = "KAUSHAN"
-__version__ = "3.8.7"
+__version__ = "3.8.8"
 
 FACEBOOK_URL = "https://www.facebook.com/KaushanOfficial"
 FACEBOOK_DISPLAY = "facebook.com/KaushanOfficial"
@@ -18,3 +18,6 @@ CONFIG_DIR_NAME = ".k_downloader"
 
 # Statuses used by the download engine and UI.
 MIN_FREE_BYTES = 200 * 1024 * 1024
+
+
+FEEDBACK_URL = "https://submit.jotform.com/submit/263512973047056"
